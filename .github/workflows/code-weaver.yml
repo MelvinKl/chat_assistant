@@ -1,34 +1,48 @@
 name: code-weaver
+
 on:
-  issues:            # only a label addition starts a run — opening or editing no longer fires it
-    types: [labeled]
+  issues:
+    types:
+      - labeled
   workflow_dispatch:
     inputs:
-      issue_number: { description: Issue to process, type: string, required: false }
-permissions:
-  contents: write
-  issues: write
-  pull-requests: write
+      issue-number:
+        description: The issue to work (for manual dispatches)
+        required: false
+        type: string
+
 jobs:
   factory:
-    # a reusable-workflow job may only carry `uses`/`with`/`secrets` — a
-    # `runs-on:` here makes the file schema-invalid. The runner is chosen
-    # through the factory's `runner` input instead (every factory job runs on
-    # it, so its environment must have pi pre-installed & configured).
-    # the oracle pins the owner and a VERSION TAG (a moving branch ref is not
-    # a stable ref)
-    uses: MelvinKl/code-weaver/.github/workflows/factory.yml@37
+    name: code-weaver factory
+    uses: MelvinKl/code-weaver/.github/workflows/factory.yml@76
     with:
-      job-timeout: 2000
-      max-loops: 25
-      issue-number: ${{ github.event.issue.number || inputs.issue_number }}
-      ai-requirements-label: code-weaver
-      llm-model: Qwen3.8  # which configured model — the one adjustable LLM setting
-      runner: code-weaver      # runner label whose environment has pi pre-installed & configured
-      factory-ref: main   # the same ref as the uses: line — the stage jobs clone the factory's runtime tree from the factory repo at it
+      issue-number: ${{ github.event.issue.number || inputs['issue-number'] }}
+      label: code-weaver
+      # The backend is private-network-only (http://192.168.5.202:8080/v1),
+      # so the run's jobs must run on the self-hosted runner that serves it —
+      # the org's code-weaver runners. A GitHub-hosted ubuntu-latest runner
+      # cannot route to the backend, and the setup-pi smoke check dies at
+      # the unreachable-backend failure.
+      runner: "code-weaver"
+      # The run's required settings, declared explicitly as separate inputs
+      # rather than hidden inside the optional CW_EXT_ENV extension-env
+      # provider: the model the run's pi calls use, and the identity the
+      # run's commits carry. A run without these never reaches the commits.
+      llm-model: inkling-2-mini
+      # The iteration cap of every bounded loop for this repo's runs (default
+      # 25 in the factory; 0 means no cap). 100 gives the implement / gate-fix
+      # stages room for longer runs.
+      max-loops: "100"
+      git-author-name: Melvin Klein
+      git-author-email: 70433111+MelvinKl@users.noreply.github.com
     secrets:
-      GH_TOKEN: ${{ secrets.GH_TOKEN }}   # repo-scoped; never a plain input
-      PI_MODELS: ${{ vars.PI_MODELS }}
-      PI_SETTINGS: ${{ vars.PI_SETTINGS }}
-      PI_MCP: ${{ vars.PI_MCP }}
-      EXTENSION_ENV: ${{ vars.PI_EXTENSION_ENV }}
+      GH_TOKEN: ${{ secrets.GH_TOKEN }}
+      CW_MODELS: ${{ vars.CW_MODELS }}
+      CW_SETTINGS: ${{ vars.CW_SETTINGS }}
+      CW_MCP: ${{ vars.CW_MCP }}
+      CW_EXT_ENV: ${{ vars.CW_EXT_ENV }}
+      # Optional: extra instructions appended at the end of every instruction
+      # prompt — same shape as the other extension-env providers, adjustable
+      # in the repo's variables. Blank or absent, it is inert. Requires a
+      # factory that declares the secret (see the pin).
+      CW_EXTRA_INSTRUCTIONS: ${{ vars.CW_EXTRA_INSTRUCTIONS }}
