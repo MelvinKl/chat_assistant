@@ -1,9 +1,12 @@
 @chat-graph
 Feature: Chat processing graph
 
-  The chat assistant processes each request with a state graph that determines
-  the question language, rephrases the question, answers it through the MCP
-  agent and rephrases the answer.
+  The chat assistant processes each request through a state graph: a
+  preprocessing stage prepares the question, the graph determines the
+  question language, rephrases the question, answers it through the MCP
+  agent, rephrases the answer and postprocesses it. When a SystemOne model
+  is configured, it determines at invocation whether the user's goal can be
+  reached at all with the available MCP servers.
 
   Scenario: the graph contains the six processing nodes
     Given a chat graph
@@ -50,7 +53,7 @@ Feature: Chat processing graph
   Scenario: earlier messages become history entries
     Given a chat graph
     When the graph is invoked with messages before the final question
-    Then each earlier message becomes a history entry formatted as its role followed by its content
+    Then each earlier message becomes a history entry formatted as the role followed by a colon and the content
 
   Scenario: the initial state carries the additional information
     Given information settings with the additional information "extra context"
@@ -72,22 +75,24 @@ Feature: Chat processing graph
   Scenario: the decide node asks the MCP agent the rephrased question
     Given a chat graph
     When the decide node runs on a state with the rephrased question
-    Then the MCP agent is invoked with the question as its messages
+    Then the MCP agent is invoked with the rephrased question as its messages
     And the raw answer is the content of the last agent message
 
   Scenario: the graph can be exported as an image
     Given a chat graph
     When the graph is drawn into a target directory
-    Then a chat graph png file exists in the target directory
+    Then a chat_graph.png file exists in the target directory
 
   Scenario: the SystemOne model determines if the users goal can be reached
     Given a chat graph with a configured SystemOne model
     When the graph is invoked with a user question
-    Then the SystemOne model determines if the users goal can be reached at all with the available MCP servers
+    Then the SystemOne model is consulted with the question and the names of the available MCP servers
+    And the determination is made before any node of the graph runs
 
   Scenario: an unreachable goal skips the stages up to the answer generation
     Given a chat graph with a configured SystemOne model
     And a user question whose goal cannot be reached with the available MCP servers
     When the graph is invoked with the question
     Then the stages up to the answer generation are skipped
+    And the compiled graph is not run
     And the returned answer informs the user that no MCP servers are currently available to help

@@ -21,6 +21,7 @@ from assistant.impl.settings.mcp_server_settings import MCPSettings
 from assistant.impl.settings.openai_settings import OpenAISetttings
 from assistant.impl.settings.prompt_settings import PromptSettings
 from assistant.impl.settings.subagent_settings import SubagentSettings
+from assistant.impl.settings.system_one_settings import SystemOneSettings
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 README = REPO_ROOT / "README.md"
@@ -191,7 +192,15 @@ def application_environment_variables() -> set[str]:
     ``env_prefix`` plus the upper-cased field name, over every settings
     module under assistant/src/assistant/impl/settings.
     """
-    models = (APISetttings, InformationSettings, MCPSettings, OpenAISetttings, PromptSettings, SubagentSettings)
+    models = (
+        APISetttings,
+        InformationSettings,
+        MCPSettings,
+        OpenAISetttings,
+        PromptSettings,
+        SubagentSettings,
+        SystemOneSettings,
+    )
     return {
         model.model_config.get("env_prefix", "") + field.upper() for model in models for field in model.model_fields
     }
@@ -217,8 +226,9 @@ def test_named_environment_secrets_are_consumed_by_the_deployment():
     Every environment secret the README names must be consumed either by the
     application (one of the six settings models reads the variable) or by the
     deployment (the chart renders the variable into the assistant pod's
-    environment). ``SETTINGS_OPENAI_API_KEY`` is the secret the README names,
-    and the deployment consumes it both ways.
+    environment). ``SETTINGS_OPENAI_API_KEY`` is consumed both ways; the
+    ``SETTINGS_SYSTEM_ONE_API_KEY`` the README names is consumed by the
+    application through ``SystemOneSettings``.
     """
     consumed = application_environment_variables() | chart_environment_keys()
     unconsumed = [secret for secret in named_environment_secrets() if secret not in consumed]

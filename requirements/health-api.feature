@@ -28,7 +28,8 @@ Feature: Health and readiness endpoints
     When the background health check runs
     Then every configured MCP server is probed for tool loading
     And a stdio server is probed with its command and args
-    And a remote server is probed with its url, transport and headers
+    And a remote server is probed with its url, its transport and its headers when configured
+    And the loaded tools are added to the tool group under the server's agent key
 
   Scenario: the health check repeats on a five minute interval
     Given a started background health check
@@ -36,9 +37,10 @@ Feature: Health and readiness endpoints
     Then the check waits 300 seconds before the next round
 
   Scenario: a failing MCP server turns the health status unhealthy
-    Given one configured MCP server that fails to load its tools
+    Given configured MCP servers, one of which fails to load its tools
     When the background health check runs
     Then the health status is "unhealthy"
+    And the remaining servers are still probed
 
   Scenario: all reachable MCP servers keep the health status healthy
     Given configured MCP servers that all load their tools

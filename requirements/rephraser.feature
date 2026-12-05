@@ -32,7 +32,7 @@ Feature: Question and answer rephrasing
     And the LLM receives the max token argument
 
   Scenario: a missing template variable fails the invocation
-    Given a rephraser whose user prompt references the variable "a"
+    Given a rephraser whose prompt template references the variable "a"
     When the rephraser is invoked with a state that lacks the variable
     Then the invocation raises a key error naming the missing variable
 

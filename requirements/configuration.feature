@@ -42,6 +42,7 @@ Feature: Application settings
     Then the question rephraser is bound with the question rephrasing prompts
     And the answer rephraser is bound with the answer rephrasing prompts
     And the tools, the mcp settings, the information settings and the chat graph are bound
+    And the chat graph is created with the system one settings and the mcp settings
     And the mcp agent is bound as the deep agent of the LLM
 
   Scenario: the container binds the preprocessing and postprocessing stages
@@ -49,6 +50,8 @@ Feature: Application settings
     When the dependency container is configured
     Then the preprocessing stage is bound with the preprocessing system prompt
     And the postprocessing stage is bound with the postprocessing system prompt
+    And the preprocessing and postprocessing stages carry the tools of the mcp servers assigned to them
+    And the preprocessing and postprocessing stages carry the optional system one settings
 
   Scenario: nested event loops are allowed for MCP tool loading
     When the assistant container module is imported

@@ -72,3 +72,7 @@ configuration: the `components/` directory with its `home-assistant` and
 * `plans/11.md` — the brownfield test-oracle alignment plan whose run
   established this documentation tree and the scenario coverage guard.
 * [arc42](https://arc42.org) — the documentation template this tree follows.
+
+## AI activity
+
+- run for issue 19: result **success**; usage input tokens: 7314 · output tokens: 5096 · total cost: $1.2475

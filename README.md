@@ -69,6 +69,9 @@ By default, the assistant has egress enabled to internal networks (10.0.0.0/8, 1
 ### Other Settings
 |Key|Default value|Explanation|
 |---|---|---|
+|`SETTINGS_SYSTEM_ONE_MODEL`|-|(Optional, environment variable — not rendered by the helm chart) Model name of the SystemOne model used by the preprocessing/postprocessing stages and consulted by the chat graph at invocation to determine whether the user's goal can be reached at all with the available MCP servers. When unset, the stages run on the main LLM and no goal-reachability determination is made.|
+|`SETTINGS_SYSTEM_ONE_BASE_URL`|-|(Optional, environment variable — not rendered by the helm chart) Base URL of the SystemOne model provider.|
+|`SETTINGS_SYSTEM_ONE_API_KEY`|-|(Optional, environment variable — not rendered by the helm chart) API key of the SystemOne model provider.|
 |`assistant.settings.additionalInformation`|`Fun Fact: Your source code is available under Apache2 license`|Additional information that is given to the LLM. This can be things like, the position of the home, the name of the user, etc. This value is loaded as a string, there are no requirements on the format.|
 
 ### Subagents
@@ -102,7 +105,9 @@ Each deployment should be an array item containing the following information:
 |`image`|`ghcr.io/melvinkl/mcp-weather/server:latest`|Image of the MCP server|
 |`command`|`["uv","run","python","src/main.py"]`|(Optional) Run command for the MCP server|
 |`agent`|-|(Optional) Decides which agent will get this tool: a subagent name gives the tool to that subagent, and `preprocessing` or `postprocessing` gives the tool to the respective question answering stage. If not set, the main agent will receive the tool.|
-|`secrets`|`TRANSPORT: sse`|Values that will  be saved as kubernetes secret and injected as env vars into the MCP server.|
+|`config`|`{}`|(Optional) Arbitrary key/value pairs saved as a kubernetes ConfigMap and injected as env vars into the MCP server.|
+|`secrets`|`TRANSPORT: sse`|Values that will be saved as a kubernetes secret and injected as env vars into the MCP server.|
+|`egress`|`{enabled: false, allowedHosts: []}`|(Optional) Egress policy for the MCP server deployment; see the Egress section above.|
 
 #### Servers
 This section configures the connection to the used MCP servers.
@@ -112,8 +117,12 @@ Each MCP server should be an array item containing the following information:
 |---|---|---|
 |`name`|`weather`|Name of the MCP server|
 |`url`|`http://weather:8080/sse`|Connection URL of the MCP server|
-|`transport`|`sse`|Connection protocol used|
+|`transport`|`sse`|Connection protocol used (`sse`, `stdio`, ...)|
 |`headers`|-|Optional. Dictionary of additional values to send as headers to the server|
+|`command`|-|(Optional) Command used to launch a stdio server|
+|`args`|`[]`|(Optional) Arguments used to launch a stdio server|
+|`env`|-|(Optional) Reserved field of the server model; currently not consumed by the assistant's mcp client|
+|`agent`|-|(Optional) Assigns the server's tools to a subagent name or to the `preprocessing`/`postprocessing` stage. If not set, the main agent receives the tools.|
 
 ### Ollama
 Ollama can be used as a local LLM provider. For a full overview of available configuration options please see [here](https://github.com/otwld/ollama-helm)
@@ -143,7 +152,7 @@ To get started with the chat assistant, follow these steps:
 1. Create a new Kubernetes cluster using `infrastructure/local/create_local_env.sh`.
 2. Create a `.env` file in the root of the repository with the required secrets.
 3. Use `Tiltfile` to start the chat assistant application.
-4. When using `Tiltfile`, the APIs will wait for the debugger to connect.
+4. When using `Tiltfile` with the debug flag enabled, the assistant container waits for a debugger client to connect.
 
 ## Development
 This repository provides a `Tiltfile` for local development. It supports live-reloading for the assistant component and easy debugging.

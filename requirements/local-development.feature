@@ -7,8 +7,8 @@ Feature: Local development environment
   Scenario: the local env script creates a local k3d cluster
     When the create_local_env script is run
     Then a k3d cluster with one server node and a local registry is created
-    And the nginx ingress controller is installed
     And the script waits for the cluster nodes to be ready
+    And the bitnami nginx ingress controller is installed
 
   Scenario: tilt builds the assistant image with live updates
     When tilt is started
@@ -22,12 +22,13 @@ Feature: Local development environment
   Scenario: in debug mode the assistant waits for the debugger
     Given the tilt debug flag enabled
     When the assistant container starts
-    Then it runs under the debugger listening on port 5679
+    Then the image is built with the DEV build argument
+    And the container runs under the debugger listening on port 5679
     And it waits for a debugger client to attach
 
   Scenario: tilt forwards the api and debugger ports
     When tilt is started
-    Then port 8080 is forwarded for the assistant api
+    Then port 8080 is forwarded for the assistant api and linked at /docs
     And port 5679 is forwarded for the debugger
 
   Scenario: a custom LLM disables the local ollama deployment
@@ -55,7 +56,7 @@ Feature: Local development environment
 
   Scenario: the devcontainer provides the development tooling
     When the devcontainer is started
-    Then a python 3.13 image with kubernetes, helm and tilt tooling is running
+    Then a python 3.13 image with docker, kubernetes, helm and tilt tooling is running
 
   Scenario: the version number counts up with every release
     Given a released version of the assistant
