@@ -1,31 +1,24 @@
 @chat-graph
 Feature: Chat processing graph
 
-  The chat assistant processes each request through a state graph: a
-  preprocessing stage prepares the question, the graph determines the
-  question language, rephrases the question, answers it through the MCP
-  agent, rephrases the answer and postprocesses it. When a SystemOne model
-  is configured, it determines at invocation whether the user's goal can be
-  reached at all with the available MCP servers.
-
   Scenario: the graph contains the six processing nodes
     Given a chat graph
     When the node names are read
     Then the node names are
-      | node               | value              |
-      | determine language | determine_language |
-      | rephrase question  | rephrase_question  |
-      | decide             | decide             |
-      | rephrase answer    | rephrase_answer    |
-      | preprocessing      | preprocessing      |
-      | postprocessing     | postprocessing     |
+      | node               | value                 |
+      | working            | working              |
+      | determine language | determine_language   |
+      | rephrase question  | rephrase_question    |
+      | decide             | decide               |
+      | answer             | answer               |
+      | post answer        | post_answer          |
 
   Scenario: the graph starts with the preprocessing step
     Given a chat graph
     When the graph wiring is read
-    Then the start node connects to the preprocessing node
-    And the preprocessing node connects to the determine language node
-    And the preprocessing node connects to the rephrase question node
+    Then the start node connects to the working node
+    And the working node connects to the determine language node
+    And the working node connects to the rephrase question node
 
   Scenario: the question rephrasing feeds the decision
     Given a chat graph
@@ -35,10 +28,10 @@ Feature: Chat processing graph
   Scenario: language detection and decision converge into the answer rephrasing
     Given a chat graph
     When the graph wiring is read
-    Then the determine language node connects to the rephrase answer node
-    And the decide node connects to the rephrase answer node
-    And the rephrase answer node connects to the postprocessing node
-    And the postprocessing node connects to the end node
+    Then the determine language node connects to the answer node
+    And the decide node connects to the answer node
+    And the answer node connects to the post answer node
+    And the post answer node connects to the end node
 
   Scenario: an empty request yields the no question answer
     Given a chat graph
@@ -77,6 +70,7 @@ Feature: Chat processing graph
     When the decide node runs on a state with the rephrased question
     Then the MCP agent is invoked with the rephrased question as its messages
     And the raw answer is the content of the last agent message
+    And the prepared information is the raw answer
 
   Scenario: the graph can be exported as an image
     Given a chat graph

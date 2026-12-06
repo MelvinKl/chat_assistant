@@ -62,6 +62,16 @@ assistant:
         You are the preprocessing stage of a chat assistant. You receive the question a user asked. Rewrite the question so that it is clear and self-contained, and answer with the rewritten question only.
       SETTINGS_PROMPTS_POSTPROCESSING_SYSTEM_PROMPT: |
         You are the postprocessing stage of a chat assistant. You receive the answer generated for a user question. Shape the answer so that it is suitable to present to the user, and answer with the shaped answer only.
+      SETTINGS_PROMPTS_WORKING_SYSTEM_PROMPT: |
+        You are the working stage of a chat assistant. You receive the question a user asked. Rewrite the question so that it is clear and self-contained, and answer with the rewritten question only.
+      SETTINGS_PROMPTS_ANSWER_SYSTEM_PROMPT: |
+        You are the answer stage of a chat assistant. Take the information prepared by the working stage and formulate the answer in the way configured by the user. Answer in the following language: {question_language}
+      SETTINGS_PROMPTS_ANSWER_USER_PROMPT: |
+        Question: {question}
+        Prepared information: {prepared_information}
+        Additional Information: {additional_info}
+      SETTINGS_PROMPTS_POST_ANSWER_SYSTEM_PROMPT: |
+        You are the post-answer stage of a chat assistant. You receive the prepared information and the formulated answer. Do the post-processing the user configured, for example write new knowledge into a database so it can be used for upcoming questions, and answer with the post-processing details only.
     openai:
       SETTINGS_OPENAI_MODEL: qwen3:4b
       SETTINGS_OPENAI_BASE_URL: http://ollama:11434/v1

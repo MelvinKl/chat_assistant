@@ -14,6 +14,8 @@
   run established this documentation tree and the coverage guard
 * `plans/12.md` — the plan that extended question answering with the
   preprocessing and postprocessing stages
+* `plans/20.md` — the plan that reframes the question answering pipeline
+  around the three explicit stages (working, answer, post-answer)
 * `LICENSE` — Apache License 2.0
 * `assistant/pyproject.toml`, `assistant/uv.lock` — the project definition and
   the locked environment

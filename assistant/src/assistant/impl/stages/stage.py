@@ -28,12 +28,18 @@ FILTER_MCP_SERVERS_PROMPT = (
 class Stage(Runnable[Input, Output]):
     """A question answering stage: an LLM call carrying the stage's own system prompt.
 
-    The preprocessing stage runs on the question and the postprocessing
-    stage on the returned answer. Each stage receives the tools of the MCP
-    servers available to it and can run on an optional SystemOne model that
-    limits the tools available to the stage LLM and filters the MCP servers
-    available to the stage when the stage LLM is created; a stage without a
-    configured SystemOne model runs on the main LLM.
+    The chat assistant splits its question answering into three explicit
+    stages. The Working stage runs on the question and prepares the
+    information required for an answer; the Answer stage has no tools and
+    formulates the answer in the way the user configured it to be formulated;
+    the Post-answer stage runs after the answer has been returned to the user
+    and does post-processing (e.g. writing new knowledge into a database).
+
+    Each stage receives the tools of the MCP servers available to it and can
+    run on an optional SystemOne model that limits the tools available to the
+    stage LLM and filters the MCP servers available to the stage when the
+    stage LLM is created; a stage without a configured SystemOne model runs
+    on the main LLM.
     """
 
     def __init__(
@@ -57,7 +63,8 @@ class Stage(Runnable[Input, Output]):
         user_prompt: str
             Prompt template for the user prompt, rendered from the state.
         tools: list[BaseTool] | None
-            The tools of the MCP servers available to the stage. Defaults to None
+            The tools of the MCP servers available to the stage (empty for the
+            Answer stage, which has no tools). Defaults to None
         mcp_servers: dict[str, list[BaseTool]] | None
             The MCP servers available to the stage, keyed by the server name:
             the loaded tools of each server. When a SystemOne model is

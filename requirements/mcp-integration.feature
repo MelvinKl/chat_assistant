@@ -1,9 +1,6 @@
 @mcp-integration
 Feature: MCP server integration
 
-  The assistant loads its MCP server configuration, connects to every configured
-  server and registers their tools for the agent.
-
   Scenario: the server settings are loaded from the mcp config file
     Given a json file with server definitions at the mcp config path
     When the mcp server settings are loaded

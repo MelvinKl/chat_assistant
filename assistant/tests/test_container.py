@@ -41,6 +41,10 @@ ENV = {
     "SETTINGS_PROMPTS_REPHRASE_ANSWER_USER_PROMPT": "answer user prompt",
     "SETTINGS_PROMPTS_PREPROCESSING_SYSTEM_PROMPT": "preprocessing system prompt",
     "SETTINGS_PROMPTS_POSTPROCESSING_SYSTEM_PROMPT": "postprocessing system prompt",
+    "SETTINGS_PROMPTS_WORKING_SYSTEM_PROMPT": "working system prompt",
+    "SETTINGS_PROMPTS_ANSWER_SYSTEM_PROMPT": "answer system prompt",
+    "SETTINGS_PROMPTS_ANSWER_USER_PROMPT": "answer user prompt",
+    "SETTINGS_PROMPTS_POST_ANSWER_SYSTEM_PROMPT": "post answer system prompt",
     "SETTINGS_ADDITIONAL_INFORMATION": "additional information",
     "MCP_SETTINGS_PATH": "/tmp/non_existent_mcp_config.json",  # noqa: S108
     "SUBAGENT_SETTINGS_PATH": "/tmp/non_existent_subagent_config.json",  # noqa: S108
@@ -69,6 +73,9 @@ def configured_container():
             "answer_rephraser": injector.get_instance("answer_rephraser"),
             "preprocessing": injector.get_instance("preprocessing"),
             "postprocessing": injector.get_instance("postprocessing"),
+            "working": injector.get_instance("working"),
+            "answer": injector.get_instance("answer"),
+            "post_answer": injector.get_instance("post_answer"),
         }
     finally:
         os.environ.clear()
@@ -392,3 +399,108 @@ def test_subagent_without_assigned_servers_receives_no_tools(deep_agent_config):
     subagents = deep_agent_config["create_deep_agent"].call_args.kwargs["subagents"]
     ghost = next(subagent for subagent in subagents if subagent["name"] == "ghost")
     assert ghost["tools"] == []
+
+
+def test_container_binds_working_answer_post_answer_stages(configured_container):
+    """The container binds the three stages: the working stage with its
+    system prompt, the answer stage with the configured answer prompts and
+    no tools, and the post-answer stage with its system prompt."""
+    working = configured_container["working"]
+    assert isinstance(working, Stage)
+    assert working._prompt_template.messages[0].prompt.template == ENV["SETTINGS_PROMPTS_WORKING_SYSTEM_PROMPT"]
+
+    answer = configured_container["answer"]
+    assert isinstance(answer, Stage)
+    assert answer._prompt_template.messages[0].prompt.template == ENV["SETTINGS_PROMPTS_ANSWER_SYSTEM_PROMPT"]
+    assert answer._prompt_template.messages[1].prompt.template == ENV["SETTINGS_PROMPTS_ANSWER_USER_PROMPT"]
+    assert answer._tools == []
+
+    post_answer = configured_container["post_answer"]
+    assert isinstance(post_answer, Stage)
+    assert post_answer._prompt_template.messages[0].prompt.template == ENV["SETTINGS_PROMPTS_POST_ANSWER_SYSTEM_PROMPT"]
+
+
+def test_answer_stage_runs_without_tools(configured_container):
+    """The answer stage never receives the tools of the available MCP servers."""
+    answer = configured_container["answer"]
+    assert answer._mcp_servers == {}
+    assert answer._tools == []
+
+
+@pytest.fixture
+def stage_servers_config(tmp_path):
+    """Configure the container with servers assigned to the working and
+    post-answer stages, so the stages receive the tools of the servers that
+    name them."""
+    mcp_config = tmp_path / "mcp_settings.json"
+    mcp_config.write_text(
+        json.dumps(
+            {
+                "servers": [
+                    {
+                        "name": "working-server",
+                        "command": "working-command",
+                        "transport": "stdio",
+                        "agent": "working",
+                    },
+                    {
+                        "name": "post-answer-server",
+                        "command": "post-answer-command",
+                        "transport": "stdio",
+                        "agent": "post_answer",
+                    },
+                ]
+            }
+        )
+    )
+
+    env = dict(ENV)
+    env["MCP_SETTINGS_PATH"] = str(mcp_config)
+    env["SUBAGENT_SETTINGS_PATH"] = "/tmp/non_existent_subagent_config.json"  # noqa: S108
+    old_env = os.environ.copy()
+    for name in ENV:
+        os.environ.pop(name, None)
+    os.environ.update(env)
+    working_tool = MagicMock()
+    post_answer_tool = MagicMock()
+
+    def client_side_effect(server_dict):
+        client = MagicMock()
+        name = next(iter(server_dict))
+        client.get_tools = AsyncMock(return_value=[working_tool] if name == "working-server" else [post_answer_tool])
+        return client
+
+    from assistant.assistant_container import configure
+
+    try:
+        with patch("assistant.assistant_container.MultiServerMCPClient", side_effect=client_side_effect):
+            configure()
+            yield {"working_tool": working_tool, "post_answer_tool": post_answer_tool}
+    finally:
+        os.environ.clear()
+        os.environ.update(old_env)
+        configure()
+
+
+def test_working_stage_receives_the_tools_of_its_assigned_servers(stage_servers_config):
+    """The working stage carries the tools of the servers assigned to it."""
+    working = inject.get_injector_or_die().get_instance("working")
+
+    assert working._mcp_servers == {"working-server": [stage_servers_config["working_tool"]]}
+    assert working._tools == [stage_servers_config["working_tool"]]
+
+
+def test_post_answer_stage_receives_the_tools_of_its_assigned_servers(stage_servers_config):
+    """The post-answer stage carries the tools of the servers assigned to it."""
+    post_answer = inject.get_injector_or_die().get_instance("post_answer")
+
+    assert post_answer._mcp_servers == {"post-answer-server": [stage_servers_config["post_answer_tool"]]}
+    assert post_answer._tools == [stage_servers_config["post_answer_tool"]]
+
+
+def test_answer_stage_carries_no_tools_even_with_assigned_servers(stage_servers_config):
+    """The answer stage has no tools, regardless of the assigned servers."""
+    answer = inject.get_injector_or_die().get_instance("answer")
+
+    assert answer._tools == []
+    assert answer._mcp_servers == {}

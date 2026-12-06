@@ -43,7 +43,8 @@ def _get_mcp_tools(
 
     Returns the tools grouped under each server's ``agent`` key — ``None`` the
     main agent, a subagent name that subagent, ``preprocessing``/
-    ``postprocessing`` the respective stage. When ``server_tools`` is given,
+    ``postprocessing`` the respective stage, ``working``/``post_answer``
+    the three-stage Working/Post-answer stages. When ``server_tools`` is given,
     the loaded tools of every server that loaded successfully are additionally
     recorded in it, keyed by the server name.
     """
@@ -163,6 +164,40 @@ def _di_config(binder: Binder) -> None:
             user_prompt="The returned answer is: {processed_answer}",
             tools=tools.get("postprocessing", []),
             mcp_servers=stage_mcp_servers("postprocessing"),
+            system_one=settings_system_one,
+        ),
+    )
+    binder.bind(
+        "working",
+        Stage(
+            llm=llm,
+            system_prompt=settings_prompt.working_system_prompt,
+            user_prompt="The question is: {question}",
+            tools=tools.get("working", []),
+            mcp_servers=stage_mcp_servers("working"),
+            system_one=settings_system_one,
+        ),
+    )
+    binder.bind(
+        "answer",
+        Stage(
+            llm=llm,
+            system_prompt=settings_prompt.answer_system_prompt,
+            user_prompt=settings_prompt.answer_user_prompt,
+            tools=[],
+            system_one=settings_system_one,
+        ),
+    )
+    binder.bind(
+        "post_answer",
+        Stage(
+            llm=llm,
+            system_prompt=settings_prompt.post_answer_system_prompt,
+            user_prompt=(
+                "The prepared information is: {prepared_information}\nThe returned answer is: {processed_answer}"
+            ),
+            tools=tools.get("post_answer", []),
+            mcp_servers=stage_mcp_servers("post_answer"),
             system_one=settings_system_one,
         ),
     )

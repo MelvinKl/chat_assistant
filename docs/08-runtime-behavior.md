@@ -22,22 +22,33 @@ client ──POST /chat/completions {model, messages}──► chat router
        the answer generation are skipped and the compiled graph is not run;
        a reachable goal continues below
      - run the compiled LangGraph:
-         START ─► preprocessing   (preprocessing stage: an LLM call on the
-                                     question with the preprocessing system
-                                     prompt; its output is the question)
-         preprocessing ─► determine_language  (langdetect on the question)
-         preprocessing ─► rephrase_question   (question rephraser runnable)
+         START ─► working   (working stage: an LLM call on the question
+                                  with the working system prompt and the
+                                  tools of the servers assigned to the
+                                  working stage, filtered by the SystemOne
+                                  model when configured; its output is the
+                                  question)
+         working ─► determine_language  (langdetect on the question)
+         working ─► rephrase_question   (question rephraser runnable)
          rephrase_question ─► decide  (deep agent invoked with
                                       {"messages": <rephrased question>};
-                                      raw_answer = last agent message)
-         [determine_language, decide] ─► rephrase_answer  (answer rephraser,
-                                                       in {question_language})
-         rephrase_answer ─► postprocessing  (postprocessing stage: an LLM
-                                             call on the rephrased answer
-                                             with the postprocessing system
-                                             prompt; its output is the
-                                             processed_answer)
-         postprocessing ─► END
+                                      raw_answer = last agent message,
+                                      prepared_information = raw_answer)
+         [determine_language, decide] ─► answer  (answer stage: an LLM
+                                                 call with no tools, the
+                                                 configured answer prompts,
+                                                 taking the prepared
+                                                 information; its output is
+                                                 the processed_answer)
+         answer ─► post_answer  (post-answer stage: an LLM call on the
+                                prepared information and the formulated
+                                answer, with the post-answer system prompt
+                                and the tools of the servers assigned to
+                                the post-answer stage, filtered by the
+                                SystemOne model when configured; its
+                                output is post-processing, the formulated
+                                answer is returned unchanged)
+         post_answer ─► END
   4. response: model = requested model, object = "chat.completion",
      single choice (index 0, finish_reason "stop", role "assistant",
      content = processed_answer), usage = zeros, id/created stamped
@@ -59,11 +70,12 @@ through `asyncio.run` (which is why the module patches `nest_asyncio` at
 import). A server that fails is logged (`Could not load MCP Tools from
 server …`) and skipped; the others still contribute. Tools are grouped under
 the server's `agent` key — `None` for the main agent, a subagent name for
-that subagent, `preprocessing`/`postprocessing` for the respective question
-answering stage. The preprocessing and postprocessing stages are composed
+that subagent, `working`/`post_answer` for the respective question
+answering stage. The working, answer and post-answer stages are composed
 (each with its system prompt from the prompt settings, the tools of the
 servers assigned to it — with the loaded tools of those servers kept per
-server — and the `SystemOneSettings` model), the deep agent is
+server — and the `SystemOneSettings` model; the answer stage carries no
+tools), the deep agent is
 created with the LLM, the main tool set and the configured subagents (each
 subagent carries its system prompt plus the tools of the servers that name
 it), the chat graph is handed the `SystemOneSettings` model and the
@@ -154,11 +166,12 @@ prefixed with the server name by default.
 
 * The health probe repeats on a 300 s interval and re-opens a client per
   server per round.
-* Each chat request costs one `langdetect` classification, two stage LLM
-  calls (the preprocessing stage on the question, the postprocessing stage
-  on the answer), two LLM rephrasing calls (question, answer) and one
-  deep-agent round that may fan out into MCP tool calls; language detection
-  and question rephrasing run in parallel graph branches behind the
-  preprocessing node.
+* Each chat request costs one `langdetect` classification, three stage LLM
+  calls (the working stage on the question, the answer stage producing the
+  formulated answer — no tools — and the post-answer stage on the prepared
+  information and the formulated answer), one LLM rephrasing call (question)
+  and one deep-agent round that may fan out into MCP tool calls; language
+  detection and question rephrasing run in parallel graph branches behind the
+  working node.
 * The HTTP layer reports zero token usage by design; no per-request token
   accounting exists.

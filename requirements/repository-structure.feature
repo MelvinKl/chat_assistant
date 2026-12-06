@@ -1,9 +1,6 @@
 @repository-structure
 Feature: Documentation matches the repository
 
-  The README documents the layout, the configuration and the development setup
-  of the repository, and the documentation stays in sync with the actual state.
-
   Scenario: the documented directory structure exists in the repository
     When the directory structure section of the README is read
     Then every directory and file it lists exists in the repository

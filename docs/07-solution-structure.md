@@ -7,10 +7,10 @@ The repository as a set of building blocks:
 | Block (path) | Role |
 |---|---|
 | `assistant/src/assistant/main.py` | The FastAPI application (`title="Chat assistant API"`, `version="2.3.0"`): mounts the chat, models, assist and health routers, then calls `configure()` |
-| `assistant/src/assistant/assistant_container.py` | The dependency container (`inject`): the composition root — LLM, rephrasers, MCP tool groups, settings, chat graph, deep agent; patches `nest_asyncio` at import |
+| `assistant/src/assistant/assistant_container.py` | The dependency container (`inject`): the composition root — LLM, rephrasers, MCP tool groups, settings, chat graph, deep agent, the three question answering stages (working, answer, post-answer); patches `nest_asyncio` at import |
 | `assistant/src/assistant/apis/` | The HTTP layer: routers plus the base registries (`chat_api_base`, `models_api_base`, `assistant_api_base`) |
 | `assistant/src/assistant/impl/apis/`, `impl/endpoints/` | The registered implementations (`ChatApi`, `ModelsApi`) and the generated endpoint stubs (`default_assist_endpoint`, `default_get_description_endpoint`) |
-| `assistant/src/assistant/impl/graph/` | The chat processing graph (`chat_graph.py`: `ChatGraph`, `GraphNodeNames` — a configured SystemOne model is consulted at invocation for the goal-reachability determination) and its typed state (`graph_state.py`: `GraphState`) |
+| `assistant/src/assistant/impl/graph/` | The chat processing graph (`chat_graph.py`: `ChatGraph`, `GraphNodeNames` — the working, answer and post-answer stages with the information-gathering decide node wired between them; a configured SystemOne model is consulted at invocation for the goal-reachability determination) and its typed state (`graph_state.py`: `GraphState`, including `prepared_information`) |
 | `assistant/src/assistant/impl/rephraser/` | The `Rephraser` runnable (system + user prompt template over a state dict, sync/async invocation) |
 | `assistant/src/assistant/impl/stages/` | The question answering stages (`stage.py`: `Stage` — a runnable LLM call carrying the stage's own system prompt, the tools of the MCP servers available to the stage — filtered by the SystemOne model when it is configured — and an optional SystemOne model) |
 | `assistant/src/assistant/impl/mcp_sampling.py` | The MCP sampling support (`_extract_text`, `_convert_mcp_messages`, `create_sampling_callback`) |
@@ -34,8 +34,8 @@ The repository as a set of building blocks:
 | Modular assist endpoint | `apis/assistant_api.py` delegating to `BaseAssistantApi.subclasses[0]` |
 | LLM creation | `assistant_container._di_config` from `OpenAISetttings` |
 | Question/answer rephrasing | `impl/rephraser/rephraser.py`, bound as `question_rephraser` / `answer_rephraser` |
-| Question answering stages | `impl/stages/stage.py`, bound as `preprocessing` and `postprocessing` (own system prompt, own MCP server selection — the stage's available MCP servers, filtered by the SystemOne model when it is configured —, optional SystemOne model) |
-| Chat processing | `impl/graph/chat_graph.py` (nodes, edges, `ainvoke` — including the goal-reachability determination the configured SystemOne model runs at invocation —, image export), `impl/graph/graph_state.py` |
+| Question answering stages | `impl/stages/stage.py`, bound as `working` and `post_answer` — and `answer`, a tool-less stage — (own system prompt, own MCP server selection — the stage's available MCP servers, filtered by the SystemOne model when it is configured —, optional SystemOne model) |
+| Chat processing | `impl/graph/chat_graph.py` (the working, answer and post-answer nodes, edges, `ainvoke` — including the goal-reachability determination the configured SystemOne model runs at invocation —, image export), `impl/graph/graph_state.py` |
 | MCP tool loading | `assistant_container._get_mcp_tools` (one `MultiServerMCPClient` per server) |
 | MCP sampling | `impl/mcp_sampling.py` (`create_sampling_callback`) |
 | Subagent configuration | `impl/settings/subagent_settings.py`; subagents are composed in `_di_config` |
@@ -67,7 +67,7 @@ support, `extra="ignore"`):
 | Family | Prefix / source | Fields |
 |---|---|---|
 | `OpenAISetttings` | `SETTINGS_OPENAI_*` | `model`, `base_url`, `api_key` |
-| `PromptSettings` | `SETTINGS_PROMPTS_*` | the six prompt settings (the four rephrasing prompts `rephrase_question_system_prompt`, `rephrase_question_user_prompt`, `rephrase_answer_system_prompt`, `rephrase_answer_user_prompt`, plus `preprocessing_system_prompt` and `postprocessing_system_prompt` for the question answering stages) |
+| `PromptSettings` | `SETTINGS_PROMPTS_*` | the prompt settings (the four rephrasing prompts `rephrase_question_system_prompt`, `rephrase_question_user_prompt`, `rephrase_answer_system_prompt`, `rephrase_answer_user_prompt`, `preprocessing_system_prompt` and `postprocessing_system_prompt` for the legacy stages, plus `working_system_prompt`, `answer_system_prompt`, `answer_user_prompt` and `post_answer_system_prompt` for the three question answering stages) |
 | `InformationSettings` | `SETTINGS_ADDITIONAL_*` | `information` |
 | `APISetttings` | `SETTINGS_API_*` | `name`, `description` |
 | `MCPSettings` | file `/config/mcp/SETTINGS_MCP_SERVERS` (override: `MCP_SETTINGS_PATH`) | `servers`: `name`, `transport`, `url`, `command`, `args`, `env`, `agent`, `headers` |
@@ -119,28 +119,33 @@ main`; secrets `GH_TOKEN`, `PI_MODELS`, `PI_SETTINGS`, `PI_MCP`,
 families, creates the `ChatOpenAI` LLM, loads the MCP tools per server
 (`_get_mcp_tools`: a failing server is logged and skipped; tools are grouped
 under the server's `agent` key — `None` the main agent, a subagent name that
-subagent, `preprocessing`/`postprocessing` the respective stage — and the
+subagent, `working`/`post_answer` the respective stage — and the
 loaded tools of every server are additionally recorded keyed by the server
 name), composes the
 deep agent with the configured subagents (each subagent receives the tools of
-the servers that name it, else none), composes the preprocessing and
-postprocessing stages (each with its system prompt from the prompt settings,
-the tools of the servers assigned to it, the loaded tools of those servers
-keyed per server and the `SystemOneSettings` model),
-and binds both rephrasers, both stages, the tool
+the servers that name it, else none), composes the working, answer and
+post-answer stages (the working and post-answer stages with their system
+prompts from the prompt settings, the tools of the servers assigned to them,
+the loaded tools of those servers keyed per server and the `SystemOneSettings`
+model; the answer stage with its system and user prompts and no tools),
+and binds both rephrasers, the three stages (`working`, `answer`,
+`post_answer`), the tool
 group, the `MCPSettings` and `InformationSettings` objects, the `ChatGraph`
 constructor (handed the `SystemOneSettings` model and the `MCPSettings`)
 and the `mcp_agent`.
 
 The chat graph (`chat_graph.py`) is a compiled `StateGraph(GraphState)` with
-six nodes — `preprocessing`, `rephrase_question`, `determine_language`,
-`decide`, `rephrase_answer`, `postprocessing` — wired `START → preprocessing →
-determine_language ∥ rephrase_question → decide → rephrase_answer →
-postprocessing → END` (the preprocessing node fans out to the two parallel
-branches; both predecessors converge into `rephrase_answer`, which feeds the
-postprocessing node). The preprocessing stage runs an LLM call on the
-question and the postprocessing stage on the rephrased answer; the final
-`processed_answer` is the postprocessing stage's output. `ainvoke` maps the
+six nodes — `working`, `rephrase_question`, `determine_language`,
+`decide`, `answer`, `post_answer` — wired `START → working →
+determine_language ∥ rephrase_question → decide → answer →
+post_answer → END` (the working node fans out to the two parallel
+branches; both predecessors converge into `answer`, which feeds the
+post-answer node). The working stage runs an LLM call on the
+question and the decide node gathers the prepared information (raw answer +
+context); the answer stage runs an LLM call on the prepared information and
+produces the final `processed_answer` (no tools); the post-answer stage runs
+on the prepared information and the formulated answer to do post-processing —
+the formulated answer is returned unchanged. `ainvoke` maps the
 incoming message list onto the state
 (the last message is the question, the earlier ones become `role: content`
 history entries, the additional information comes from the information
@@ -165,7 +170,8 @@ the scenario-reference convention lives in the tests themselves. The modules:
 sampling callback registration on every connection — chapter 11),
 `test_mcp_sampling` (sampling), `test_subagent_settings` (the subagents
 config file loading), `test_stages` (the question answering stages — the
-own-system-prompt LLM call on the question and on the returned answer, the
+own-system-prompt LLM call on the question and on the returned answer, the three-stage
+working/answer/post-answer contract, the
 tools of the stages' available MCP servers, the optional SystemOne model —
 its main-LLM fallback and its filtering of the stages' available MCP servers
 —), `test_container` (the container's

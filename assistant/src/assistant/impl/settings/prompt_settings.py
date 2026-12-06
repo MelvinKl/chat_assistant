@@ -18,3 +18,8 @@ class PromptSettings(BaseSettings):
 
     preprocessing_system_prompt: str = Field(default="")
     postprocessing_system_prompt: str = Field(default="")
+
+    working_system_prompt: str = Field(default="")
+    answer_system_prompt: str = Field(default="")
+    answer_user_prompt: str = Field(default="")
+    post_answer_system_prompt: str = Field(default="")

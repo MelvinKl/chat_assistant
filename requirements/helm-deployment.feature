@@ -1,9 +1,6 @@
 @helm-deployment
 Feature: Kubernetes deployment via helm chart
 
-  The helm chart in infrastructure/helm deploys the chat assistant, its MCP
-  servers and a local Ollama instance to a kubernetes cluster.
-
   Scenario: the chart deploys the assistant
     Given the helm chart
     When the chart is rendered
@@ -52,6 +49,7 @@ Feature: Kubernetes deployment via helm chart
     When the chart is rendered
     Then the assistant config map carries the prompts and the additional information as environment variables
     And the rendered prompt environment variables include the preprocessing and postprocessing system prompts
+    And the rendered prompt environment variables include the working, answer and post-answer stage prompts
 
   Scenario: each mcp server deployment gets its own resources
     Given mcpServers.deployments entries with name, port, image, command, secrets and config
@@ -82,7 +80,7 @@ Feature: Kubernetes deployment via helm chart
     Given the default chart values
     When the chart is rendered
     Then the ollama subchart is deployed
-    And the configured LLM model is pulled into ollama
+    And the configured LLM models are pulled into ollama
 
   Scenario: the rendered assistant environment matches the settings the application reads
     When the chart is rendered with the default values

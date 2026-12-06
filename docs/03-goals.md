@@ -9,10 +9,12 @@
    modular `POST /assist` endpoint, so any OpenAI-compatible client works
    unchanged.
 3. **LLM-shaped conversation processing.** Every request travels through a
-   state graph bracketed by a preprocessing stage on the question and a
-   postprocessing stage on the answer, that detects the question language,
-   rephrases the question with history, answers it through an MCP
-   tool-capable agent, and rephrases the answer in the question's language.
+   state graph bracketed by a working stage on the question and a
+   post-answer stage on the answer, that detects the question language,
+   rephrases the question with history, gathers the information required
+   for an answer through an MCP tool-capable agent, formulates the answer
+   in the question's language and returns it, and runs post-answer
+   post-processing afterwards.
 4. **Extensibility without code.** Skills are contributed by MCP servers
    (configuration, not source), and specialized subagents receive dedicated
    system prompts and dedicated tool selections.

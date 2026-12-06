@@ -76,3 +76,11 @@ configuration: the `components/` directory with its `home-assistant` and
 ## AI activity
 
 - run for issue 19: result **success**; usage input tokens: 7314 · output tokens: 5096 · total cost: $1.2475
+
+## AI activity
+
+- run for issue 20: result **failure** — the run stopped at implement: the implement loop reached its cap of 100 iterations and the plan still has open steps; usage input tokens: 193136 · output tokens: 57304 · total cost: $13.9363
+
+## AI activity
+
+- run for issue 20: result **success**; usage input tokens: 156468 · output tokens: 3981 · total cost: $3.4122

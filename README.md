@@ -56,8 +56,12 @@ By default, the assistant has egress enabled to internal networks (10.0.0.0/8, 1
 |`assistant.settings.prompt.SETTINGS_PROMPTS_REPHRASE_QUESTION_USER_PROMPT`|`Question: {question}\nHistory: {history}\nAdditional Information: {additional_info}`|The user prompt used for rephrasing of the initial question. Usable placeholders are: `question`,`history`,`additional_info`|
 |`assistant.settings.prompt.SETTINGS_PROMPTS_REPHRASE_ANSWER_SYSTEM_PROMPT`|`You are James, a butler of the aristocracy.\nYou will get asked questions and will be provided with the correct answer.\nHowever the answer might not be worded suitable for your master. Your job is to rephrase the answer in a way that is suitable for your master.\nAnswer in the following language: {question_language}`|The system prompt used for rephrasing the final answer. Usable placeholders are: `question`,`history`, `question_language`,`additional_info`,`raw_answer`|
 |`assistant.settings.prompt.SETTINGS_PROMPTS_REPHRASE_ANSWER_USER_PROMPT`|`Question: {question}\nAnswer: {raw_answer}\nAdditional Information: {additional_info}`|The user prompt used for rephrasing the final answer. Usable placeholders are: `question`,`history`, `question_language`,`additional_info`,`raw_answer`|
-|`assistant.settings.prompt.SETTINGS_PROMPTS_PREPROCESSING_SYSTEM_PROMPT`|`You are the preprocessing stage of a chat assistant. You receive the question a user asked. Rewrite the question so that it is clear and self-contained, and answer with the rewritten question only.`|The system prompt of the preprocessing stage. This stage runs before language detection and question rephrasing and prepares the question for the following graph steps.|
-|`assistant.settings.prompt.SETTINGS_PROMPTS_POSTPROCESSING_SYSTEM_PROMPT`|`You are the postprocessing stage of a chat assistant. You receive the answer generated for a user question. Shape the answer so that it is suitable to present to the user, and answer with the shaped answer only.`|The system prompt of the postprocessing stage. This stage runs after the answer rephrasing and shapes the answer that is presented to the user. The stage can run on an optional SystemOne model (`SETTINGS_SYSTEM_ONE_*` environment variables) that limits the tools available to the stage LLM and filters the MCP servers available to the stage when the stage LLM is created; without one it runs on the main LLM. The chat graph consults the same model at invocation to determine whether the user's goal can be reached at all with the available MCP servers; an unreachable goal skips the stages up to the answer generation and is answered that no MCP servers are currently available to help.|
+|`assistant.settings.prompt.SETTINGS_PROMPTS_PREPROCESSING_SYSTEM_PROMPT` _(legacy, pre-issue-20)_|`You are the preprocessing stage of a chat assistant. You receive the question a user asked. Rewrite the question so that it is clear and self-contained, and answer with the rewritten question only.`|The system prompt of the preprocessing stage. This stage runs before language detection and question rephrasing and prepares the question for the following graph steps.|
+|`assistant.settings.prompt.SETTINGS_PROMPTS_POSTPROCESSING_SYSTEM_PROMPT` _(legacy, pre-issue-20)_|`You are the postprocessing stage of a chat assistant. You receive the answer generated for a user question. Shape the answer so that it is suitable to present to the user, and answer with the shaped answer only.`|The system prompt of the postprocessing stage. This stage runs after the answer rephrasing and shapes the answer that is presented to the user. The stage can run on an optional SystemOne model (`SETTINGS_SYSTEM_ONE_*` environment variables) that limits the tools available to the stage LLM and filters the MCP servers available to the stage when the stage LLM is created; without one it runs on the main LLM. The chat graph consults the same model at invocation to determine whether the user's goal can be reached at all with the available MCP servers; an unreachable goal skips the stages up to the answer generation and is answered that no MCP servers are currently available to help.|
+|`assistant.settings.prompt.SETTINGS_PROMPTS_WORKING_SYSTEM_PROMPT`|`You are the working stage of a chat assistant. You receive the question a user asked. Rewrite the question so that it is clear and self-contained, and answer with the rewritten question only.`|The system prompt of the working stage. This stage takes in the question and prepares the information required for an answer. The stage can run on an optional SystemOne model (`SETTINGS_SYSTEM_ONE_*` environment variables) that limits the tools available to the stage LLM and filters the MCP servers available to the stage when the stage LLM is created; without one it runs on the main LLM.|
+|`assistant.settings.prompt.SETTINGS_PROMPTS_ANSWER_SYSTEM_PROMPT`|`You are the answer stage of a chat assistant. Take the information prepared by the working stage and formulate the answer in the way configured by the user. Answer in the following language: {question_language}`|The system prompt of the answer stage. The answer stage has no tools. Usable placeholders are: `question`, `prepared_information`, `question_language`, `additional_info`.|
+|`assistant.settings.prompt.SETTINGS_PROMPTS_ANSWER_USER_PROMPT`|`Question: {question}\nPrepared information: {prepared_information}\nAdditional Information: {additional_info}`|The user prompt of the answer stage. The answer stage has no tools. Usable placeholders are: `question`, `prepared_information`, `question_language`, `additional_info`.|
+|`assistant.settings.prompt.SETTINGS_PROMPTS_POST_ANSWER_SYSTEM_PROMPT`|`You are the post-answer stage of a chat assistant. You receive the prepared information and the formulated answer. Do the post-processing the user configured, for example write new knowledge into a database so it can be used for upcoming questions, and answer with the post-processing details only.`|The system prompt of the post-answer stage. This stage runs after the answer has been returned to the user and takes the prepared information and the formulated answer for post-processing. The stage can run on an optional SystemOne model (`SETTINGS_SYSTEM_ONE_*` environment variables) that limits the tools available to the stage LLM and filters the MCP servers available to the stage when the stage LLM is created; without one it runs on the main LLM.|
 
 ### LLM Settings
 |Key|Default value|Explanation|
@@ -69,7 +73,7 @@ By default, the assistant has egress enabled to internal networks (10.0.0.0/8, 1
 ### Other Settings
 |Key|Default value|Explanation|
 |---|---|---|
-|`SETTINGS_SYSTEM_ONE_MODEL`|-|(Optional, environment variable — not rendered by the helm chart) Model name of the SystemOne model used by the preprocessing/postprocessing stages and consulted by the chat graph at invocation to determine whether the user's goal can be reached at all with the available MCP servers. When unset, the stages run on the main LLM and no goal-reachability determination is made.|
+|`SETTINGS_SYSTEM_ONE_MODEL`|-|(Optional, environment variable — not rendered by the helm chart) Model name of the SystemOne model used by the question answering stages (the working and post-answer stages; the answer stage has no tools and the SystemOne model does not limit its tools) and consulted by the chat graph at invocation to determine whether the user's goal can be reached at all with the available MCP servers. When unset, the stages run on the main LLM and no goal-reachability determination is made.|
 |`SETTINGS_SYSTEM_ONE_BASE_URL`|-|(Optional, environment variable — not rendered by the helm chart) Base URL of the SystemOne model provider.|
 |`SETTINGS_SYSTEM_ONE_API_KEY`|-|(Optional, environment variable — not rendered by the helm chart) API key of the SystemOne model provider.|
 |`assistant.settings.additionalInformation`|`Fun Fact: Your source code is available under Apache2 license`|Additional information that is given to the LLM. This can be things like, the position of the home, the name of the user, etc. This value is loaded as a string, there are no requirements on the format.|
@@ -104,7 +108,7 @@ Each deployment should be an array item containing the following information:
 |`port`|`8080`|Port of the MCP server|
 |`image`|`ghcr.io/melvinkl/mcp-weather/server:latest`|Image of the MCP server|
 |`command`|`["uv","run","python","src/main.py"]`|(Optional) Run command for the MCP server|
-|`agent`|-|(Optional) Decides which agent will get this tool: a subagent name gives the tool to that subagent, and `preprocessing` or `postprocessing` gives the tool to the respective question answering stage. If not set, the main agent will receive the tool.|
+|`agent`|-|(Optional) Decides which agent will get this tool: a subagent name gives the tool to that subagent, and `working` or `post_answer` gives the tool to the respective question answering stage. If not set, the main agent will receive the tool. (The answer stage has no tools.)|
 |`config`|`{}`|(Optional) Arbitrary key/value pairs saved as a kubernetes ConfigMap and injected as env vars into the MCP server.|
 |`secrets`|`TRANSPORT: sse`|Values that will be saved as a kubernetes secret and injected as env vars into the MCP server.|
 |`egress`|`{enabled: false, allowedHosts: []}`|(Optional) Egress policy for the MCP server deployment; see the Egress section above.|
@@ -122,7 +126,7 @@ Each MCP server should be an array item containing the following information:
 |`command`|-|(Optional) Command used to launch a stdio server|
 |`args`|`[]`|(Optional) Arguments used to launch a stdio server|
 |`env`|-|(Optional) Reserved field of the server model; currently not consumed by the assistant's mcp client|
-|`agent`|-|(Optional) Assigns the server's tools to a subagent name or to the `preprocessing`/`postprocessing` stage. If not set, the main agent receives the tools.|
+|`agent`|-|(Optional) Assigns the server's tools to a subagent name or to the `working` or `post_answer` stage. If not set, the main agent receives the tools. (The answer stage has no tools; both stages are consulted for their tools by the SystemOne model when configured.)|
 
 ### Ollama
 Ollama can be used as a local LLM provider. For a full overview of available configuration options please see [here](https://github.com/otwld/ollama-helm)
@@ -140,11 +144,35 @@ The repository is organized as follows:
 ### `infrastructure/helm`
 * Contains the Helm chart for deploying the chat assistant to a Kubernetes cluster.
 
-### `infrastructure/local/create_local_env.sh`
-* Setup script for creating a local k3d cluster for development purposes.
-
 ### `.vscode` and `.devcontainer`
 * Contain configuration files for debugging with Visual Studio Code and developing in a devcontainer, respectively.
+
+### `infrastructure/local/`
+* Contains the setup script (`create_local_env.sh`) for creating a local k3d cluster for development purposes, and the k3d cluster configuration.
+
+### `requirements/`
+* The Gherkin requirements oracle: the 14 feature files describing the expected behaviour of the assistant and its tooling.
+
+### `docs/`
+* The arc42 documentation of the project (architecture, runtime behavior, deployment and quality).
+
+### `.github/workflows/`
+* The CI workflows: pull-request lint/test gating, the release docker image job and the code-weaver factory.
+
+## Question Answering Stages
+> The chat assistant is reframed around three explicit stages: **Working**, **Answer** and **Post-answer**.
+
+A request is processed through a graph in which the question is taken in and processed, the information required for an answer is gathered, the answer is formulated and returned to the user, and a post-answer stage does additional work after the answer has been returned.
+
+- **Working stage**: takes in the question and gathers the required information using the tools available to that stage. The tools are filtered by the SystemOne decision model when it is configured. It carries its own system prompt and its own selection of available MCP servers.
+- **Answer stage**: has no tools. It takes the information prepared by the Working stage and formulates the answer in the way the user configured it to be formulated, and returns it to the user.
+- **Post-answer stage**: runs after the answer has already been returned to the user. It receives the prepared information and the formulated answer and does post-processing (e.g. writing new knowledge into a database so it can be used for upcoming questions). It carries its own tools — filtered by the SystemOne model when configured — and its own system prompt.
+
+Each stage is a `Stage` runnable (own system prompt, own selection of available MCP servers, optional SystemOne model that limits the tools available to the stage LLM and filters the MCP servers available to the stage when the stage LLM is created; without one the stage runs on the main LLM).
+
+In addition, when a SystemOne model is configured, the chat graph consults it at invocation — before any graph node runs — to determine whether the user's goal can be reached at all with the available MCP servers; an unreachable goal skips the stages up to the answer generation and is answered that no MCP servers are currently available to help.
+
+**Current implementation:** a six-node graph: the question first runs through the working stage and then fans out to language detection and question rephrasing. After the question is answered through the MCP agent, the information gathered is prepared, and the answer is formulated by the answer stage and returned to the user; the post-answer stage then does post-processing afterwards. MCP servers are assigned to the `working` or `post_answer` stage via their `agent` field (subagent names give the tool to that subagent; no `agent` gives the tool to the main agent).
 
 ## Getting Started
 To get started with the chat assistant, follow these steps:

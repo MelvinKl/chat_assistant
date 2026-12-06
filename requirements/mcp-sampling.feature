@@ -1,9 +1,6 @@
 @mcp-sampling
 Feature: MCP sampling support
 
-  The assistant serves the MCP sampling capability, letting attached MCP servers
-  use the assistant LLM through a sampling callback.
-
   Scenario: the sampling callback is registered with every connected mcp server
     Given configured mcp servers
     When the tools of the servers are loaded

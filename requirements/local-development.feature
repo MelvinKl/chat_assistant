@@ -1,9 +1,6 @@
 @local-development
 Feature: Local development environment
 
-  The repository provides a Tilt based live development environment, a local
-  k3d cluster setup and container based development tooling.
-
   Scenario: the local env script creates a local k3d cluster
     When the create_local_env script is run
     Then a k3d cluster with one server node and a local registry is created

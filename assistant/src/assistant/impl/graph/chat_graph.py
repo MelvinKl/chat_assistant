@@ -30,12 +30,12 @@ NO_MCP_SERVERS_ANSWER = "No MCP servers are currently available to help."
 class GraphNodeNames(StrEnum):
     """Enum for names of the nodes in the ChatGraph"""
 
-    PREPROCESSING = "preprocessing"
+    WORKING = "working"
     REPHRASE_QUESTION = "rephrase_question"
     DETERMINE_LANGUAGE = "determine_language"
     DECIDE = "decide"
-    REPHRASE_ANSWER = "rephrase_answer"
-    POSTPROCESSING = "postprocessing"
+    ANSWER = "answer"
+    POST_ANSWER = "post_answer"
 
 
 class ChatGraph:
@@ -44,31 +44,31 @@ class ChatGraph:
     @inject.params(
         llm=BaseChatModel,
         question_rephraser="question_rephraser",
-        answer_rephraser="answer_rephraser",
         mcp_agent="mcp_agent",
-        preprocessing="preprocessing",
-        postprocessing="postprocessing",
+        working="working",
+        answer="answer",
+        post_answer="post_answer",
         information_settings=InformationSettings,
     )
     def __init__(
         self,
         llm: BaseChatModel,
         question_rephraser: Runnable,
-        answer_rephraser: Runnable,
         mcp_agent: RunnableSequence,
-        preprocessing: Runnable,
-        postprocessing: Runnable,
+        working: Runnable,
+        answer: Runnable,
+        post_answer: Runnable,
         information_settings: InformationSettings,
         system_one: Optional[SystemOneSettings] = None,
         mcp_settings: Optional[MCPSettings] = None,
     ):
         self._information_settings = information_settings
         self._question_rephraser = question_rephraser
-        self._answer_rephraser = answer_rephraser
         self._llm = llm
         self._mcp_agent = mcp_agent
-        self._preprocessing = preprocessing
-        self._postprocessing = postprocessing
+        self._working = working
+        self._answer = answer
+        self._post_answer = post_answer
         self._system_one = system_one if system_one is not None and system_one.model else None
         self._mcp_settings = mcp_settings
         self._state_graph = StateGraph(GraphState)
@@ -204,14 +204,20 @@ class ChatGraph:
     #########
     # nodes #
     #########
-    async def _preprocessing_node(self, state: dict, config: Optional[RunnableConfig] = None) -> dict:
-        preprocessed_question = await self._preprocessing.ainvoke(state, config)
+    async def _working_node(self, state: dict, config: Optional[RunnableConfig] = None) -> dict:
+        """The Working stage: take in the question and prepare it for the information-gathering nodes.
+
+        The working stage runs on the question with its own system prompt and
+        its own tools (filtered by the SystemOne model when configured) and
+        returns the prepared question.
+        """
+        working_question = await self._working.ainvoke(state, config)
         logger.info(
-            'Preprocessed question "%s" to "%s"',
+            'Working question "%s" to "%s"',
             state["question"],
-            preprocessed_question,
+            working_question,
         )
-        return {"question": preprocessed_question}
+        return {"question": working_question}
 
     async def _determine_language_node(self, state: dict, config: Optional[RunnableConfig] = None) -> dict:
         question_language = detect(state["question"])
@@ -233,43 +239,60 @@ class ChatGraph:
         )
         return {"question": rephrased_question}
 
-    async def _answer_rephraser_node(self, state: dict, config: Optional[RunnableConfig] = None) -> dict:
-        rephrased_answer = await self._answer_rephraser.ainvoke(state, config)
-        return {"processed_answer": rephrased_answer}
-
     async def _decide_node(self, state: dict, config: Optional[RunnableConfig] = None) -> dict:
+        """Gather the information required for an answer.
+
+        The deep agent is asked the rephrased question; its answer becomes
+        the prepared information handed to the Answer stage.
+        """
         answer = await self._mcp_agent.ainvoke({"messages": state["question"]}, config)
         answer = answer["messages"][-1].content
-        return {"raw_answer": answer}
+        return {"raw_answer": answer, "prepared_information": answer}
 
-    async def _postprocessing_node(self, state: dict, config: Optional[RunnableConfig] = None) -> dict:
-        postprocessed_answer = await self._postprocessing.ainvoke(state, config)
+    async def _answer_node(self, state: dict, config: Optional[RunnableConfig] = None) -> dict:
+        """The Answer stage: formulate the answer in the user-configured way.
+
+        The answer stage carries no tools: it takes the prepared information
+        and formulates the answer the user receives.
+        """
+        processed_answer = await self._answer.ainvoke(state, config)
         logger.info(
-            'Postprocessed answer "%s" to "%s"',
-            state["processed_answer"],
-            postprocessed_answer,
+            'Answer stage formulated the answer for the prepared information "%s"',
+            state.get("prepared_information"),
         )
-        return {"processed_answer": postprocessed_answer}
+        return {"processed_answer": processed_answer}
+
+    async def _post_answer_node(self, state: dict, config: Optional[RunnableConfig] = None) -> dict:
+        """The Post-answer stage: run after the answer has been returned to the user.
+
+        Takes in the prepared information and the formulated answer and does
+        post-processing (e.g. writing new knowledge into a database), with
+        its own tools (filtered by the SystemOne model when configured).
+        The formulated answer is returned to the user unchanged.
+        """
+        post_answer_output = await self._post_answer.ainvoke(state, config)
+        logger.info("Post-answer stage did post-processing: %s", post_answer_output)
+        return {}
 
     def _add_nodes(self):
-        self._state_graph.add_node(GraphNodeNames.PREPROCESSING, self._preprocessing_node)
+        self._state_graph.add_node(GraphNodeNames.WORKING, self._working_node)
         self._state_graph.add_node(GraphNodeNames.REPHRASE_QUESTION, self._rephrase_question_node)
         self._state_graph.add_node(GraphNodeNames.DETERMINE_LANGUAGE, self._determine_language_node)
         self._state_graph.add_node(GraphNodeNames.DECIDE, self._decide_node)
-        self._state_graph.add_node(GraphNodeNames.REPHRASE_ANSWER, self._answer_rephraser_node)
-        self._state_graph.add_node(GraphNodeNames.POSTPROCESSING, self._postprocessing_node)
+        self._state_graph.add_node(GraphNodeNames.ANSWER, self._answer_node)
+        self._state_graph.add_node(GraphNodeNames.POST_ANSWER, self._post_answer_node)
 
     def _wire_graph(self):
-        self._state_graph.add_edge(START, GraphNodeNames.PREPROCESSING)
-        self._state_graph.add_edge(GraphNodeNames.PREPROCESSING, GraphNodeNames.DETERMINE_LANGUAGE)
-        self._state_graph.add_edge(GraphNodeNames.PREPROCESSING, GraphNodeNames.REPHRASE_QUESTION)
+        self._state_graph.add_edge(START, GraphNodeNames.WORKING)
+        self._state_graph.add_edge(GraphNodeNames.WORKING, GraphNodeNames.DETERMINE_LANGUAGE)
+        self._state_graph.add_edge(GraphNodeNames.WORKING, GraphNodeNames.REPHRASE_QUESTION)
         self._state_graph.add_edge(GraphNodeNames.REPHRASE_QUESTION, GraphNodeNames.DECIDE)
         self._state_graph.add_edge(
             [GraphNodeNames.DETERMINE_LANGUAGE, GraphNodeNames.DECIDE],
-            GraphNodeNames.REPHRASE_ANSWER,
+            GraphNodeNames.ANSWER,
         )
-        self._state_graph.add_edge(GraphNodeNames.REPHRASE_ANSWER, GraphNodeNames.POSTPROCESSING)
-        self._state_graph.add_edge(GraphNodeNames.POSTPROCESSING, END)
+        self._state_graph.add_edge(GraphNodeNames.ANSWER, GraphNodeNames.POST_ANSWER)
+        self._state_graph.add_edge(GraphNodeNames.POST_ANSWER, END)
 
     def _setup_graph(self):
         self._add_nodes()

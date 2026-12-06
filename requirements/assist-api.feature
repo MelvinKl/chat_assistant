@@ -1,9 +1,6 @@
 @assist-api
 Feature: Modular assist endpoint
 
-  The chat assistant exposes a POST /assist endpoint that accepts a plain text
-  question and delegates it to a registered assistant API implementation.
-
   Scenario: the assist endpoint accepts a plain text body
     Given a running chat assistant application
     When the assist endpoint is called with the text body "body example"

@@ -1,9 +1,6 @@
 @chat-completions-api
 Feature: OpenAI compatible chat completions endpoint
 
-  The chat assistant exposes an OpenAI compatible chat completions endpoint
-  that processes conversation requests through the chat processing graph.
-
   Background:
     Given a running chat assistant application
 

@@ -1,9 +1,6 @@
 @models-api
 Feature: OpenAI compatible models endpoint
 
-  The chat assistant exposes OpenAI compatible model listing and retrieval
-  endpoints that describe the assistant as a single model.
-
   Scenario: listing the available models
     Given a running chat assistant application
     When the models endpoint is called

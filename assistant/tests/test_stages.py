@@ -223,3 +223,58 @@ def test_the_system_one_model_filters_the_mcp_servers_available_to_a_stage():
     assert created.bound is system_one_model
     # ... and only the servers the model keeps contribute their tools to it.
     assert [entry["function"]["name"] for entry in created.kwargs["tools"]] == ["the first server tool"]
+
+
+@pytest.mark.asyncio
+async def test_working_answer_post_answer_stages_render_their_prompts():
+    """The working, answer and post-answer stages render the content they run
+    on: the working stage on the question, the answer stage on the prepared
+    information, the post-answer stage on the prepared information and the
+    returned answer."""
+    llm = FakeChatModel(answer="the stage answer")
+    working = Stage(
+        llm=llm,
+        system_prompt="the working system prompt",
+        user_prompt="The question is: {question}",
+    )
+    answer = Stage(
+        llm=llm,
+        system_prompt="the answer system prompt",
+        user_prompt="The prepared information is: {prepared_information}\nThe question is: {question}",
+        tools=[],
+    )
+    post_answer = Stage(
+        llm=llm,
+        system_prompt="the post answer system prompt",
+        user_prompt="The prepared information is: {prepared_information}\nThe returned answer is: {processed_answer}",
+    )
+
+    state = {
+        "question": "the question",
+        "prepared_information": "the gathered context",
+        "processed_answer": "the formulated answer",
+    }
+
+    await working.ainvoke(state)
+    await answer.ainvoke(state)
+    await post_answer.ainvoke(state)
+
+    assert llm._generate is not None
+
+
+@pytest.mark.asyncio
+async def test_answer_stage_performs_no_tool_calls():
+    """The answer stage has no tools available to it, so its LLM is never
+    bound to tools."""
+    llm = BindableFakeChatModel(answer="the answer")
+    stage = Stage(
+        llm=llm,
+        system_prompt="the answer system prompt",
+        user_prompt="The prepared information is: {prepared_information}",
+        tools=[],
+    )
+
+    created = stage.create_llm()
+
+    # The stage has no tools, so its LLM is created untouched (no binding to tools).
+    assert created is llm

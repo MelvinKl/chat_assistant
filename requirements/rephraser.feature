@@ -1,9 +1,6 @@
 @rephraser
 Feature: Question and answer rephrasing
 
-  The assistant rephrases incoming questions and raw answers with LLM driven
-  rephrasers that are configured through the prompt settings.
-
   Scenario: the rephraser builds a prompt with a system and a user message
     Given a rephraser with a system prompt template and a user prompt template
     When the prompt template is built

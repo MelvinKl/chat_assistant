@@ -1,9 +1,6 @@
 @subagents
 Feature: Subagents
 
-  The assistant supports specialized subagents that receive dedicated system
-  prompts and a dedicated selection of MCP tools.
-
   Scenario: the subagent settings are loaded from the subagents config file
     Given a json file with subagent definitions at the subagents config path
     When the subagent settings are loaded

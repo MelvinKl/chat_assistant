@@ -1,9 +1,6 @@
 @health
 Feature: Health and readiness endpoints
 
-  The chat assistant exposes health and readiness endpoints and continuously
-  monitors the reachability of its configured MCP servers.
-
   Scenario: the health endpoint reports the application status and version
     Given a running chat assistant application
     When the health endpoint is called
@@ -30,6 +27,7 @@ Feature: Health and readiness endpoints
     And a stdio server is probed with its command and args
     And a remote server is probed with its url, its transport and its headers when configured
     And the loaded tools are added to the tool group under the server's agent key
+    And the probe connection carries the sampling callback of the LLM
 
   Scenario: the health check repeats on a five minute interval
     Given a started background health check

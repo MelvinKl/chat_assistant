@@ -1,11 +1,6 @@
 @stages
 Feature: Question answering stages
 
-  The question answering is extended by a preprocessing stage and a
-  postprocessing stage. Each stage carries its own system prompt and its own
-  selection of available MCP servers, and can run on an optional SystemOne
-  model that limits the tools available to the LLM at that stage.
-
   Scenario: the preprocessing stage runs with its own system prompt
     Given a chat graph with a preprocessing stage
     When the preprocessing stage runs on the question
@@ -36,3 +31,26 @@ Feature: Question answering stages
     And available MCP servers
     When the stage LLM is created
     Then the MCP servers available to the stage are filtered by the SystemOne model
+
+  Scenario: the working stage takes the question and prepares the information required for an answer
+    Given a chat graph with an explicit working stage
+    When the working stage runs on the question
+    Then the working stage uses its tools to prepare the information required for an answer
+    And the prepared information is handed to the answer stage
+
+  Scenario: the answer stage formulates the answer with no tools
+    Given a chat graph with an explicit answer stage
+    When the answer stage runs on the prepared information
+    Then the answer stage has no tools
+    And the answer is formulated in the user-configured way and returned to the user
+
+  Scenario: the post-answer stage runs after the answer is returned to the user
+    Given a chat graph with an explicit post-answer stage
+    When the answer has been returned to the user
+    Then the post-answer stage runs
+    And the post-answer stage receives the prepared information and the formulated answer
+
+  Scenario: the post-answer stage uses its own tools
+    Given a post-answer stage with its own configured tools
+    When the post-answer stage runs
+    Then the post-answer stage uses its own tools

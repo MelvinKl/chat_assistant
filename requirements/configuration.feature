@@ -1,9 +1,6 @@
 @configuration
 Feature: Application settings
 
-  The assistant reads its configuration from environment variables and a .env
-  file and wires the resulting components into a dependency container.
-
   Scenario: the LLM is created from the openai settings
     Given the SETTINGS_OPENAI_MODEL, SETTINGS_OPENAI_BASE_URL and SETTINGS_OPENAI_API_KEY environment variables
     When the dependency container is configured
@@ -15,6 +12,7 @@ Feature: Application settings
     Then the settings carry the question rephrasing system and user prompts
     And the settings carry the answer rephrasing system and user prompts
     And the settings carry the preprocessing and postprocessing system prompts
+    And the settings carry the working, answer and post-answer stage prompts
 
   Scenario: the additional information is read from the environment
     Given the SETTINGS_ADDITIONAL_INFORMATION environment variable
@@ -52,6 +50,9 @@ Feature: Application settings
     And the postprocessing stage is bound with the postprocessing system prompt
     And the preprocessing and postprocessing stages carry the tools of the mcp servers assigned to them
     And the preprocessing and postprocessing stages carry the optional system one settings
+    And the working stage is bound with the working system prompt and its system one settings
+    And the answer stage is bound with the answer system prompt and no tools
+    And the post-answer stage is bound with the post-answer system prompt and its system one settings
 
   Scenario: nested event loops are allowed for MCP tool loading
     When the assistant container module is imported
