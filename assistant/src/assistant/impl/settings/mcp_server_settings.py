@@ -1,8 +1,34 @@
 import json
 import os
+import re
 
 from pydantic import BaseModel, Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+_SUBSTITUTION_PATTERN = re.compile(r"\$\{([A-Za-z_][A-Za-z0-9_]*)(?::-([^}]*))?\}")
+
+
+def _substitute(text: str, server_name: str) -> str:
+    """
+    Expand ${VAR} and ${VAR:-default} placeholders from environment variables.
+
+    Raises a clear error for a placeholder that has neither a set environment
+    variable nor a default — a mis-configured MCP server should fail at startup
+    with an explicit message, not a silently wrong credential.
+    """
+
+    def _repl(match: re.Match) -> str:
+        var, default = match.group(1), match.group(2)
+        if var in os.environ:
+            return os.environ[var]
+        if default is not None:
+            return default
+        raise ValueError(
+            f"MCP server '{server_name}': environment variable {var} is not set "
+            "(the MCP settings file uses ${%s} without a default)" % var
+        )
+
+    return _SUBSTITUTION_PATTERN.sub(_repl, text)
 
 
 class MCPServer(BaseModel):
@@ -37,7 +63,23 @@ def load_mcp_settings_from_json(
         with open(path, "r") as f:
             data = json.load(f)
 
-        cleaned_data = {"servers": data["servers"]} if "servers" in data else {}
+        raw_servers = data.get("servers", [])
+
+        servers = []
+        for raw in raw_servers:
+            name = raw.get("name", "(unnamed)")
+            raw = dict(raw)
+            raw["url"] = _substitute(raw.get("url", ""), name)
+            raw["command"] = _substitute(raw.get("command", ""), name)
+            raw["env"] = _substitute(raw.get("env", ""), name)
+            raw["args"] = [_substitute(arg, name) for arg in raw.get("args", [])]
+            if raw.get("headers"):
+                raw["headers"] = {
+                    key: _substitute(value, name) for key, value in raw["headers"].items()
+                }
+            servers.append(raw)
+
+        cleaned_data = {"servers": servers}
         return MCPSettings(**cleaned_data)
     except FileNotFoundError:
         return MCPSettings(servers=[])

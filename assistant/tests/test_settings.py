@@ -343,3 +343,72 @@ def test_unrelated_environment_variables_ignored():
                 os.environ.pop(name, None)
             else:
                 os.environ[name] = value
+
+
+def test_load_mcp_settings_expands_env_var_placeholders(monkeypatch):
+    """A server header/url containing ${VAR} resolves from the environment."""
+    monkeypatch.setenv("MCP_SERVER_TOKEN", "s3cr3t")
+    with tempfile.NamedTemporaryFile(mode="w", suffix=".json", delete=False) as f:
+        json.dump(
+            {
+                "servers": [
+                    {
+                        "name": "job-scheduler",
+                        "url": "http://job-scheduler:8080/mcp",
+                        "transport": "http",
+                        "headers": {"Authorization": "Bearer ${MCP_SERVER_TOKEN}"},
+                    }
+                ]
+            },
+            f,
+        )
+        temp_path = f.name
+
+    try:
+        settings = load_mcp_settings_from_json(temp_path)
+        assert settings.servers[0].headers == {"Authorization": "Bearer s3cr3t"}
+    finally:
+        os.unlink(temp_path)
+
+
+def test_load_mcp_settings_placeholder_default_is_used_when_unset(monkeypatch):
+    """A ${VAR:-default} placeholder falls back to its default when unset."""
+    monkeypatch.delenv("UNSET_MCP_VAR", raising=False)
+    with tempfile.NamedTemporaryFile(mode="w", suffix=".json", delete=False) as f:
+        json.dump(
+            {"servers": [{"name": "weather", "url": "http://${UNSET_MCP_VAR:-weather.local}/mcp", "transport": "http"}]},
+            f,
+        )
+        temp_path = f.name
+
+    try:
+        settings = load_mcp_settings_from_json(temp_path)
+        assert settings.servers[0].url == "http://weather.local/mcp"
+    finally:
+        os.unlink(temp_path)
+
+
+def test_load_mcp_settings_missing_placeholder_raises(monkeypatch):
+    """A ${VAR} placeholder with neither a set variable nor a default raises."""
+    monkeypatch.delenv("MISSING_MCP_TOKEN", raising=False)
+    with tempfile.NamedTemporaryFile(mode="w", suffix=".json", delete=False) as f:
+        json.dump(
+            {
+                "servers": [
+                    {
+                        "name": "job-scheduler",
+                        "url": "http://job-scheduler:8080/mcp",
+                        "transport": "http",
+                        "headers": {"Authorization": "Bearer ${MISSING_MCP_TOKEN}"},
+                    }
+                ]
+            },
+            f,
+        )
+        temp_path = f.name
+
+    try:
+        with pytest.raises(ValueError, match="MISSING_MCP_TOKEN"):
+            load_mcp_settings_from_json(temp_path)
+    finally:
+        os.unlink(temp_path)
