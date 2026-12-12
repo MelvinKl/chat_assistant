@@ -76,11 +76,11 @@ Feature: Kubernetes deployment via helm chart
     When the chart is rendered
     Then the network policy allows all egress
 
-  Scenario: the ollama subchart is enabled by default
+  Scenario: the chart does not install an ollama subchart
     Given the default chart values
     When the chart is rendered
-    Then the ollama subchart is deployed
-    And the configured LLM models are pulled into ollama
+    Then the chart declares no dependencies (the ollama subchart is not vendored)
+    And the default openai settings point at an external OpenAI-compatible provider
 
   Scenario: the rendered assistant environment matches the settings the application reads
     When the chart is rendered with the default values

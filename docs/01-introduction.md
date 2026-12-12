@@ -29,7 +29,7 @@ The quality goals the whole system is built around (detailed in chapter 10):
 
 | Quality goal | Meaning |
 |---|---|
-| Privacy | No data leaves the local network; the LLM runs locally (ollama subchart) |
+| Privacy | No data leaves the local network; the LLM is an external (or self-hosted) OpenAI-compatible provider — the chart no longer installs an ollama subchart |
 | Offline operation | The runtime performs no external calls; egress is restricted to internal ranges |
 | Robustness | A failing MCP server degrades tool loading and flips the health status; it never kills the chat path |
 | Extensibility | Skills are added as MCP servers and subagents via configuration, not code |
@@ -51,7 +51,7 @@ The repository contains:
   processing graph, the rephrasers, the MCP sampling support, the settings
   modules, the pytest oracle);
 * the Kubernetes deployment (the Helm chart in `infrastructure/helm`,
-  including the ollama subchart, pull secret, egress policies, ingress);
+  including the pull secret, egress policies, ingress);
 * the local development tooling (`infrastructure/local/`, the `Tiltfile`,
   the devcontainer, the `Makefile`);
 * the CI/CD and factory workflows (`.github/workflows/`);

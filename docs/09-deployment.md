@@ -16,7 +16,7 @@ cluster in production) hosts one Helm release (`assistant`) rendering:
 | `assistant-mcp-cm.yaml` | ConfigMap `assistant-mcp-cm` | `SETTINGS_MCP_SERVERS` = the JSON-serialised `mcpServers` values, mounted at `/config/mcp` (the loader's default path) |
 | `assistant-subagents-cm.yaml` | ConfigMap `assistant-subagents-cm` | `SETTINGS_SUBAGENTS` = the JSON-serialised `subagents` values, mounted at `/config/subagents` |
 | `mcp-cm.yaml`, `mcp-secrets.yaml`, `mcp-service.yaml`, `mcp-deployment.yaml` | per MCP server deployment: config map, secret, service, deployment | each server runs its own resources (image, port, optional command, its own secrets); its egress network policy is rendered unconditionally — with the default `egress.enabled: false` the policy carries the Egress policy type without an egress rule, which kubernetes reads as deny-all egress, so the README's “egress disabled by default” holds; an enabled policy renders the allowed-host `ipBlock` rules, or an allow-all rule when enabled without hosts (chapter 11, risk 13, records the pre-fix state where the policy document was suppressed) |
-| ollama subchart | the ollama deployment (+ PVC) | enabled by default (`ollama.enabled: true`); pulls `qwen3:4b` and `nomic-embed-text` |
+| (no ollama subchart) | the assistant is stateless | the `ollama` subchart is no longer vendored — the chart declares no dependencies and the assistant points at an external OpenAI-compatible provider |
 
 **Local cluster topology** (`infrastructure/local/k3d-cluster-config.yaml`):
 one server node, zero agents, a loadbalancer publishing `80:80`, and a local
@@ -32,11 +32,9 @@ nginx-ingress-controller (chart 10.3.0) into its own namespace.
   workflow (tag = the version number the workflow releases — counted up
   from the repository's released versions with every release — plus a
   re-tagged `latest`); the MCP server images named in the chart values
-  (default: the mcp-weather server); the ollama image from the subchart
-  (`pullPolicy: Always`).
+  (default: the mcp-weather server).
 * **Charts** — the bitnami nginx-ingress-controller (10.3.0) for local
-  ingress; the otwld ollama-helm chart (1.93.0, digest-pinned in
-  `infrastructure/helm/Chart.lock`).
+  ingress.
 * **TLS** — the ingress annotations reference a `cert-issuer` cluster issuer
   and the ACME flow; the chart renders the matching `Certificate`.
 
@@ -54,7 +52,7 @@ directly (8080 → the API, 5679 → the debugger).
 | Artefact | What it does |
 |---|---|
 | `infrastructure/local/create_local_env.sh` | creates the k3d cluster, waits for ready nodes, installs the bitnami nginx ingress controller |
-| `Tiltfile` | reads `.env`; offers the `debug` flag; `docker_build`s the assistant image from `assistant/Dockerfile` (build arg `DEV` set in debug mode) with a live-update sync of `assistant/` into `/app/assistant`; assembles the Helm values (ingress disabled, the `GH_*` credentials, the `SETTINGS_OPENAI_*` overrides from the environment, and `ollama.enabled=false` whenever a custom `SETTINGS_OPENAI_BASE_URL` is set); deploys the `assistant` Helm release; forwards 8080 (linked as `/docs`) and 5679 |
+| `Tiltfile` | reads `.env`; offers the `debug` flag; `docker_build`s the assistant image from `assistant/Dockerfile` (build arg `DEV` set in debug mode) with a live-update sync of `assistant/` into `/app/assistant`; assembles the Helm values (ingress disabled, the `GH_*` credentials, the `SETTINGS_OPENAI_*` overrides from the environment); deploys the `assistant` Helm release; forwards 8080 (linked as `/docs`) and 5679 |
 | `Makefile` | `format` (isort + black via uv), `lint` (flake8 via uv), `test` (lint, then `pytest .` via uv) — the same entry points the CI test job uses |
 | `.github/workflows/docker-image.yml` | on a push to `main` (or manual dispatch): checks out, logs in to ghcr.io with `GITHUB_TOKEN`, releases a new version of the assistant — the version number counted up from the repository's released versions (the successor of the highest of them), recorded as a new `v*` tag of the checked out commit — builds `assistant/Dockerfile`, pushes it tagged with the version number and re-tags `latest` |
 | `.github/workflows/test-and-lint.yml` | on pull requests to `main` (or manual dispatch): sets up Python 3.14, installs `uv`, syncs the dev extras, runs `make lint` then `make test` |
@@ -70,5 +68,6 @@ stack is part of the chart.
 
 ## 9.6 Backup
 
-The assistant and the MCP servers are stateless; the only state is the ollama
-models, kept on a persistent volume by the subchart (`persistentVolume.enabled: true`).
+The assistant and the MCP servers are stateless; the chart ships no Ollama subchart,
+so there is no model-storage volume of its own — point an external provider at the
+assistant's configured endpoint for persistence if you want it.

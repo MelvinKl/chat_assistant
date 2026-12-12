@@ -18,7 +18,7 @@ The repository as a set of building blocks:
 | `assistant/src/assistant/endpoints/` | The health/readiness router with the background MCP probe thread; plus orphaned generated endpoint stubs (see chapter 11) |
 | `assistant/src/assistant/models/` | The pydantic request/response models, generated from `assistant/openapi.yaml` by openapi-generator (bookkeeping in `assistant/src/.openapi-generator/`) |
 | `assistant/tests/` | The pytest oracle: per-area test modules plus `conftest.py`, `fake_chat_model.py` and the scenario coverage guard `test_scenario_coverage.py` (chapter 10) |
-| `infrastructure/helm/` | The Helm chart (deployment, service, ingress, pull secret, secrets, config maps, per-MCP-server resources, egress policies, the ollama subchart) |
+| `infrastructure/helm/` | The Helm chart (deployment, service, ingress, pull secret, secrets, config maps, per-MCP-server resources, egress policies) |
 | `infrastructure/local/` | `create_local_env.sh` + `k3d-cluster-config.yaml`: the local k3d cluster with registry and nginx ingress |
 | `.github/workflows/` | `test-and-lint.yml` (PR gate), `docker-image.yml` (release images), `code-weaver.yml` (the factory) |
 | `Tiltfile`, `Makefile`, `.devcontainer/`, `.vscode/` | The local development environment: live-reload builds, port forwards, debug attach, format/lint/test targets |
@@ -211,8 +211,7 @@ it machine-checkable:
 
 ### The Helm chart
 
-`Chart.yaml` (name `assistant`, v0.0.1) with the ollama subchart
-(condition `ollama.enabled`, default true); `templates/` renders the assistant
+`Chart.yaml` (name `assistant`, v0.0.1) with no dependencies (the ollama subchart is not vendored); `templates/` renders the assistant
 deployment (image `ghcr.io/melvinkl/chat_assistant/assistant:latest`, port
 8080, the pull secret, the mounted MCP/subagents config maps, envFrom from the
 settings config map and the OpenAI secret, debug vs normal args), the service,

@@ -28,7 +28,6 @@ if os.environ.get("SETTINGS_OPENAI_API_KEY", None):
     values.append("assistant.settings.openai.SETTINGS_OPENAI_API_KEY=%s" % os.environ.get("SETTINGS_OPENAI_API_KEY", None))
 if os.environ.get("SETTINGS_OPENAI_BASE_URL", None):
     values.append("assistant.settings.openai.SETTINGS_OPENAI_BASE_URL=%s" % os.environ.get("SETTINGS_OPENAI_BASE_URL", None))
-    values.append("ollama.enabled=false") # There is no need for ollama if a different llm is used.
 if os.environ.get("SETTINGS_OPENAI_MODEL", None):
     values.append("assistant.settings.openai.SETTINGS_OPENAI_MODEL=%s" % os.environ.get("SETTINGS_OPENAI_MODEL", None))    
 

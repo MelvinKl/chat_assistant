@@ -15,14 +15,14 @@ flowchart LR
         INGRESS[nginx ingress]
         SVC["Service 'assistant' :8080"]
         ASST["assistant deployment<br/>(FastAPI app, uvicorn)"]
-        OLLAMA["ollama subchart<br/>(local LLM, qwen3:4b)"]
+        LLM["external OpenAI-compatible LLM<br/>provider (qwen3:4b)"]
         MCPW["mcp server deployments<br/>(e.g. weather, homeassistant)<br/>egress policy off by default"]
         TLS[cert-manager Certificate<br/>for the ingress host]
     end
 
     USER[end user / OpenAI client] -->|HTTPS| INGRESS
     INGRESS --> SVC --> ASST
-    ASST -->|OpenAI API :11434/v1| OLLAMA
+    ASST -->|OpenAI API :11434/v1| LLM
     ASST -->|MCP sse/stdio, tools| MCPW
     MCPW -->|MCP sampling| ASST
     ASST -.->|pull secret, egress: internal CIDRs only| GHCR
@@ -32,11 +32,11 @@ flowchart LR
     INGRESS --- TLS
 ```
 
-The assistant deployment talks to exactly two kinds of neighbours inside the
-cluster: the **ollama** LLM backend (its default OpenAI base URL points at the
-subchart's service) and the **configured MCP servers** (over sse or stdio, for
-tool loading at startup, for the periodic health probe, and — where a server
-requests it — for serving the LLM back through MCP sampling). Outbound traffic
+The assistant deployment talks to exactly two kinds of neighbours: an **external
+OpenAI-compatible LLM provider** (configured via `SETTINGS_OPENAI_BASE_URL` —
+the chart no longer installs an ollama subchart) and the **configured MCP servers**
+(over sse or stdio, for tool loading at startup, for the periodic health probe,
+and — where a server requests it — for serving the LLM back through MCP sampling). Outbound traffic
 is governed by the chart's egress network policies: the assistant pod is
 allowed only the internal CIDR ranges by default, and MCP server pods have
 egress disabled by default.

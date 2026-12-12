@@ -129,11 +129,13 @@ Each MCP server should be an array item containing the following information:
 |`agent`|-|(Optional) Assigns the server's tools to a subagent name or to the `working` or `post_answer` stage. If not set, the main agent receives the tools. (The answer stage has no tools; both stages are consulted for their tools by the SystemOne model when configured.)|
 
 ### Ollama
-Ollama can be used as a local LLM provider. For a full overview of available configuration options please see [here](https://github.com/otwld/ollama-helm)
+The chart no longer installs Ollama (the `ollama` sub-chart is not vendored and could not be re-fetched). To use a local Ollama deployment, run Ollama separately and point the assistant at it:
 
 |Key|Default value|Explanation|
 |---|---|---|
-|`ollama.enabled`|`true`|Enables or disables the Ollama deployment|
+|`assistant.settings.openai.SETTINGS_OPENAI_BASE_URL`|`http://ollama:11434/v1`|OpenAI-compatible provider endpoint. The chart ships no Ollama; install Ollama separately and set this key to its endpoint (e.g. `http://<ollama-host>:11434/v1`), or use any other provider (e.g. an OpenAI-compatible llama-swap).|
+|`assistant.settings.openai.SETTINGS_OPENAI_MODEL`|`qwen3:4b`|Model name for that provider.|
+|`assistant.settings.openai.SETTINGS_OPENAI_API_KEY`|`changeme`|(Secret ref) API key, injected via the assistant secret.|
 
 ## Directory Structure
 The repository is organized as follows:
@@ -166,7 +168,7 @@ A request is processed through a graph in which the question is taken in and pro
 
 - **Working stage**: takes in the question and gathers the required information using the tools available to that stage. The tools are filtered by the SystemOne decision model when it is configured. It carries its own system prompt and its own selection of available MCP servers.
 - **Answer stage**: has no tools. It takes the information prepared by the Working stage and formulates the answer in the way the user configured it to be formulated, and returns it to the user.
-- **Post-answer stage**: runs after the answer has already been returned to the user. It receives the prepared information and the formulated answer and does post-processing (e.g. writing new knowledge into a database so it can be used for upcoming questions). It carries its own tools — filtered by the SystemOne model when configured — and its own system prompt.
+- **Post-answer stage**: runs after the answer has already been returned to the user. It receives the question, the prepared information and the formulated answer and does post-processing (e.g. writing new knowledge into a database so it can be used for upcoming questions). It carries its own tools — filtered by the SystemOne model when configured — and its own system prompt.
 
 Each stage is a `Stage` runnable (own system prompt, own selection of available MCP servers, optional SystemOne model that limits the tools available to the stage LLM and filters the MCP servers available to the stage when the stage LLM is created; without one the stage runs on the main LLM).
 

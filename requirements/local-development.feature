@@ -28,10 +28,10 @@ Feature: Local development environment
     Then port 8080 is forwarded for the assistant api and linked at /docs
     And port 5679 is forwarded for the debugger
 
-  Scenario: a custom LLM disables the local ollama deployment
+  Scenario: a custom LLM sets the openai settings
     Given a custom SETTINGS_OPENAI_BASE_URL in the environment
     When tilt is started
-    Then the helm release disables the ollama subchart
+    Then the helm release sets the openai settings from the environment
 
   Scenario: the makefile exposes format, lint and test targets
     When the make targets are run
