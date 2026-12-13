@@ -19,14 +19,14 @@
    (configuration, not source), and specialized subagents receive dedicated
    system prompts and dedicated tool selections.
 5. **Kubernetes-deployable, locally developable.** One Helm chart deploys the
-   assistant, its MCP servers and a local ollama LLM backend; Tilt plus a k3d
+   assistant, its MCP servers and an external OpenAI-compatible LLM backend (no vendored ollama subchart); Tilt plus a k3d
    cluster give live-reload development with an attachable debugger.
 
 ## 3.2 Quality Goals (As a Whole)
 
 The system-wide quality goals, as specified in chapter 1:
 
-* **Privacy** — the LLM is hosted locally (ollama subchart); the assistant
+* **Privacy** — the LLM is hosted by an external OpenAI-compatible provider (no vendored ollama subchart); the assistant
   pod's egress is restricted to the internal CIDR ranges by default.
 * **Offline operation** — the runtime performs no external network calls.
 * **Robustness** — a failing MCP server is logged and skipped during tool

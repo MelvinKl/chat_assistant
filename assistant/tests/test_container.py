@@ -420,6 +420,17 @@ def test_container_binds_working_answer_post_answer_stages(configured_container)
     assert post_answer._prompt_template.messages[0].prompt.template == ENV["SETTINGS_PROMPTS_POST_ANSWER_SYSTEM_PROMPT"]
 
 
+def test_post_answer_stage_prompt_includes_the_question(configured_container):
+    """The post-answer stage's user prompt includes the question, the prepared
+    information and the returned answer, so delayed flows can relay the result
+    back via the channel named in the question."""
+    post_answer = configured_container["post_answer"]
+    user_template = post_answer._prompt_template.messages[1].prompt.template
+    assert "{question}" in user_template
+    assert "{prepared_information}" in user_template
+    assert "{processed_answer}" in user_template
+
+
 def test_answer_stage_runs_without_tools(configured_container):
     """The answer stage never receives the tools of the available MCP servers."""
     answer = configured_container["answer"]

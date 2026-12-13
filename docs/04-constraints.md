@@ -11,7 +11,7 @@
 | The REST contract follows `assistant/openapi.yaml`; the pydantic models under `assistant/src/assistant/models/` are generated (openapi-generator, see `assistant/src/.openapi-generator/`) | the generator bookkeeping in the tree |
 | MCP tool loading needs an event loop from inside the running uvicorn process; the container module patches the loop policy with `nest_asyncio.apply()` at import time | `assistant/src/assistant/assistant_container.py` |
 | MCP clients are built with `langchain-mcp-adapters` (`MultiServerMCPClient`, one per configured server) over the `mcp` SDK | project dependencies |
-| The default LLM backend is the local ollama instance (`http://ollama:11434/v1`, model `qwen3:4b`) provided by the ollama subchart; a custom LLM disables the local ollama deployment (Tilt) | chart `values.yaml`; the `Tiltfile` |
+| The default LLM backend is an external OpenAI-compatible provider (`https://api.openai.com/v1`, model `qwen3:4b`) configured via `SETTINGS_OPENAI_*`; the chart no longer installs an ollama subchart | chart `values.yaml`; the `Tiltfile` |
 
 ## 4.2 Organizational Constraints
 

@@ -51,5 +51,3 @@ spec:
           - {{ $arg | quote -}}
           {{ end }}
           {{- end }}
----
-{{- include "egressNetworkPolicy" (dict "enabled" .Values.assistant.egress.enabled "allowedHosts" .Values.assistant.egress.allowedHosts "chartName" "assistant" "podSelectorLabels" (dict "app" "assistant")) }}

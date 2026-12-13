@@ -4,7 +4,7 @@
 
 | Force | Consequence for the solution |
 |---|---|
-| **Privacy** — the assistant must operate without internet access | A local LLM (ollama subchart) and egress-governed pods: the assistant's egress policy allows only the internal CIDR ranges by default, and the MCP servers' egress policy is disabled in the default values (chapter 9) |
+| **Privacy** — the assistant must operate without internet access | An external OpenAI-compatible LLM provider plus egress-governed pods: the assistant's egress policy allows only the internal CIDR ranges by default, and the MCP servers' egress policy is disabled in the default values (chapter 9) |
 | **Extensibility** — skills must be addable by users, not by the developers | MCP servers contribute tools through configuration; a `deep agent` uses them, and named subagents receive the tools of the servers that assign to them |
 | **Testability** — behaviour must be verifiable in a plain CI runner | The requirements are Gherkin features; the oracle is plain `pytest` (no BDD runner is a dependency); a coverage guard test makes the scenario-to-test alignment machine-checkable |
 | **Autonomous maintenance** — a machine, not a team, maintains the repository | Every artefact the factory acts on must be stable and machine-actionable: pinned workflow references, a locked dependency set, a Gherkin oracle, structured documentation |

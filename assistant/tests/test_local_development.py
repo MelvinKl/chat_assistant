@@ -254,17 +254,16 @@ def test_tilt_forwards_the_api_and_debugger_ports():
     assert "5679:5679" in strings
 
 
-def test_custom_llm_disables_local_ollama_deployment():
-    """Implements "a custom LLM disables the local ollama deployment" (requirements/local-development.feature)
+def test_custom_llm_sets_the_openai_settings_in_the_release():
+    """Implements "a custom LLM sets the openai settings" (requirements/local-development.feature)
 
     When a custom ``SETTINGS_OPENAI_BASE_URL`` is set in the environment,
-    the Tiltfile appends the value to the release's openai settings and
-    appends ``ollama.enabled=false``, which disables the ollama subchart of
-    the assistant helm release.
+    the Tiltfile appends the value to the release's openai settings. The
+    chart no longer installs Ollama (it is not vendored and could not be
+    re-fetched), so nothing else needs to be appended.
     """
     arguments = env_guarded_appends("SETTINGS_OPENAI_BASE_URL")
     unparsed = [ast.unparse(argument) for argument in arguments]
-    assert "'ollama.enabled=false'" in unparsed
     assert any("SETTINGS_OPENAI_BASE_URL=" in script for script in unparsed)
 
 

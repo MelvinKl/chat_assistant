@@ -719,20 +719,18 @@ def test_enabled_egress_without_allowed_hosts_allows_all():
     assert policy["spec"]["egress"] == [{}]
 
 
-def test_ollama_subchart_enabled_by_default():
-    """Implements "the ollama subchart is enabled by default"
+def test_chart_installs_no_ollama_subchart():
+    """Implements "the chart does not install an ollama subchart"
     (requirements/helm-deployment.feature)
 
-    The chart declares the ollama subchart as a dependency conditional on
-    ``ollama.enabled``, the default values enable it, and the configured LLM
-    model is listed for pulling into ollama.
+    The ollama subchart is not vendored (the repository is no longer
+    fetchable), so the chart declares no dependencies and the default openai
+    settings point at an external OpenAI-compatible provider.
     """
-    dependencies = {dependency["name"]: dependency for dependency in CHART_META["dependencies"]}
-    assert "ollama" in dependencies
-    assert dependencies["ollama"]["condition"] == "ollama.enabled"
-    assert DEFAULT_VALUES["ollama"]["enabled"] is True
-    model = DEFAULT_VALUES["assistant"]["settings"]["openai"]["SETTINGS_OPENAI_MODEL"]
-    assert model in DEFAULT_VALUES["ollama"]["ollama"]["models"]["pull"]
+    dependencies = CHART_META.get("dependencies", [])
+    assert dependencies == []
+    openai = DEFAULT_VALUES["assistant"]["settings"]["openai"]
+    assert openai["SETTINGS_OPENAI_BASE_URL"].startswith("http")
 
 
 def test_rendered_assistant_environment_matches_application_settings():

@@ -73,8 +73,9 @@ assistant:
       SETTINGS_PROMPTS_POST_ANSWER_SYSTEM_PROMPT: |
         You are the post-answer stage of a chat assistant. You receive the prepared information and the formulated answer. Do the post-processing the user configured, for example write new knowledge into a database so it can be used for upcoming questions, and answer with the post-processing details only.
     openai:
+      # The chart no longer installs Ollama — point this at any OpenAI-compatible provider.
       SETTINGS_OPENAI_MODEL: qwen3:4b
-      SETTINGS_OPENAI_BASE_URL: http://ollama:11434/v1
+      SETTINGS_OPENAI_BASE_URL: https://api.openai.com/v1
       SETTINGS_OPENAI_API_KEY: "changeme"
 
 subagents:
@@ -263,26 +264,10 @@ mcpServers:
       transport: "sse"
       args: []      
 
-ollama:
-  image:
-    tag: "latest"
-    pullPolicy: "Always"
-  # -- Automatically install Ollama Helm chart from https://otwld.github.io/ollama-helm/. Use [Helm Values](https://github.com/otwld/ollama-helm/#helm-values) to configure
-  enabled: true
-  # -- If enabling embedded Ollama, update fullnameOverride to your desired Ollama name value, or else it will use the default ollama.name value from the Ollama chart
-  fullnameOverride: "ollama"
-  # -- Example Ollama configuration with nvidia GPU enabled, automatically downloading a model, and deploying a PVC for model persistence
-  ollama:
-  #  #gpu:
-  #  #  enabled: true
-  #  #  type: 'nvidia'
-  #  #  number: 1
-    models:
-      pull:
-        - qwen3:4b
-        - nomic-embed-text
-  #  #  - llama3.2:1b
-  #    - llama3.2:3b
+# NOTE: the chart no longer installs Ollama (the ollama sub-chart is not vendored and could not be
+# re-fetched). Point the assistant at an external LLM provider instead — `settings.openai` below.
+# Ollama users: run Ollama separately and set `assistant.settings.openai.SETTINGS_OPENAI_BASE_URL`
+# to its endpoint (e.g. http://<ollama-host>:11434/v1).
   runtimeClassName: 
   persistentVolume:
     enabled: true

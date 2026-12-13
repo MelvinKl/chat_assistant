@@ -194,7 +194,9 @@ def _di_config(binder: Binder) -> None:
             llm=llm,
             system_prompt=settings_prompt.post_answer_system_prompt,
             user_prompt=(
-                "The prepared information is: {prepared_information}\nThe returned answer is: {processed_answer}"
+                "The question is: {question}\n"
+                "The prepared information is: {prepared_information}\n"
+                "The returned answer is: {processed_answer}"
             ),
             tools=tools.get("post_answer", []),
             mcp_servers=stage_mcp_servers("post_answer"),

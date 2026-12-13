@@ -5,8 +5,3 @@ apiVersion: v2
 keywords:
   - llm
   - assistant
-dependencies:
-  - name: ollama
-    version: 1.95.0
-    repository: "https://otwld.github.io/ollama-helm/"
-    condition: ollama.enabled

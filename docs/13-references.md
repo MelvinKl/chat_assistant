@@ -37,8 +37,7 @@
 * The code-weaver factory — `MelvinKl/code-weaver`; the reusable
   `factory.yml` is pinned in `.github/workflows/code-weaver.yml` to a
   version tag
-* The ollama Helm chart — `otwld/ollama-helm` (version 1.93.0, digest
-  `sha256:5b8c…d52344` in `Chart.lock`); the local LLM backend
+* (No ollama Helm chart — the `ollama` subchart is no longer vendored; the assistant uses an external OpenAI-compatible provider.)
 * The mcp-weather MCP server — `MelvinKl/mcp-weather`; the default configured
   skill
 * The bitnami `nginx-ingress-controller` chart (10.3.0) — local ingress
