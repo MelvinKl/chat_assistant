@@ -376,7 +376,11 @@ def test_load_mcp_settings_placeholder_default_is_used_when_unset(monkeypatch):
     monkeypatch.delenv("UNSET_MCP_VAR", raising=False)
     with tempfile.NamedTemporaryFile(mode="w", suffix=".json", delete=False) as f:
         json.dump(
-            {"servers": [{"name": "weather", "url": "http://${UNSET_MCP_VAR:-weather.local}/mcp", "transport": "http"}]},
+            {
+                "servers": [
+                    {"name": "weather", "url": "http://${UNSET_MCP_VAR:-weather.local}/mcp", "transport": "http"}
+                ]
+            },
             f,
         )
         temp_path = f.name

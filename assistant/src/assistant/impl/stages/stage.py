@@ -9,16 +9,16 @@ from langchain_core.runnables import Runnable, RunnableConfig
 from langchain_core.tools import BaseTool
 from langchain_openai import ChatOpenAI
 
-# The maximum number of tool-calling rounds a stage may run before it is
-# cut off and the last response is returned.
-MAX_TOOL_ROUNDS = 8
-
 from assistant.impl.settings.system_one_settings import SystemOneSettings
 
 logger = logging.getLogger(__name__)
 
 Input = dict
 Output = str
+
+# The maximum number of tool-calling rounds a stage may run before it is
+# cut off and the last response is returned.
+MAX_TOOL_ROUNDS = 8
 
 
 FILTER_MCP_SERVERS_PROMPT = (
@@ -224,9 +224,7 @@ class Stage(Runnable[Input, Output]):
                         content = f"Error: {exc}"
                 if not isinstance(content, str):
                     content = str(content)
-                messages.append(
-                    ToolMessage(content=content, tool_call_id=tool_call.get("id", ""), name=name)
-                )
+                messages.append(ToolMessage(content=content, tool_call_id=tool_call.get("id", ""), name=name))
         content = getattr(response, "content", "") if response is not None else ""
         return content if isinstance(content, str) else str(content)
 
@@ -271,8 +269,6 @@ class Stage(Runnable[Input, Output]):
                         content = f"Error: {exc}"
                 if not isinstance(content, str):
                     content = str(content)
-                messages.append(
-                    ToolMessage(content=content, tool_call_id=tool_call.get("id", ""), name=name)
-                )
+                messages.append(ToolMessage(content=content, tool_call_id=tool_call.get("id", ""), name=name))
         content = getattr(response, "content", "") if response is not None else ""
         return content if isinstance(content, str) else str(content)

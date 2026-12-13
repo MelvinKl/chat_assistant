@@ -74,9 +74,7 @@ def load_mcp_settings_from_json(
             raw["env"] = _substitute(raw.get("env", ""), name)
             raw["args"] = [_substitute(arg, name) for arg in raw.get("args", [])]
             if raw.get("headers"):
-                raw["headers"] = {
-                    key: _substitute(value, name) for key, value in raw["headers"].items()
-                }
+                raw["headers"] = {key: _substitute(value, name) for key, value in raw["headers"].items()}
             servers.append(raw)
 
         cleaned_data = {"servers": servers}
