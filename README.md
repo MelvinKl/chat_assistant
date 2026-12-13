@@ -67,8 +67,8 @@ By default, the assistant has egress enabled to internal networks (10.0.0.0/8, 1
 |Key|Default value|Explanation|
 |---|---|---|
 |`assistant.settings.openai.SETTINGS_OPENAI_MODEL`|`qwen3:4b`|The used LLM.|
-|`assistant.settings.openai.SETTINGS_OPENAI_BASE_URL`|`http://ollama:11434/v1`|The host of the LLM provider. Defaults to the ollama instance that can be installed using this helm chart.|
-|`assistant.settings.openai.SETTINGS_OPENAI_API_KEY`|`changeme`|The apikey for the LLM provider. If ollama is used this value is not required.|
+|`assistant.settings.openai.SETTINGS_OPENAI_BASE_URL`|`https://api.openai.com/v1`|The host of the LLM provider. The chart ships no Ollama; point this at any OpenAI-compatible provider.|
+|`assistant.settings.openai.SETTINGS_OPENAI_API_KEY`|`changeme`|The apikey for the LLM provider.|
 
 ### Other Settings
 |Key|Default value|Explanation|

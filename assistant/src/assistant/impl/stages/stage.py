@@ -205,28 +205,48 @@ class Stage(Runnable[Input, Output]):
         messages = prompt.to_messages()
         llm = self.create_llm()
         response = None
+        exhausted = False
         for _ in range(MAX_TOOL_ROUNDS):
-            response = await llm.ainvoke(messages, config, **kwargs)
-            tool_calls = getattr(response, "tool_calls", None) or []
-            if not tool_calls:
+            response, exhausted = await self._execute_tool_round(llm, messages, config, kwargs)
+            if not exhausted:
                 break
-            messages.append(response)
-            for tool_call in tool_calls:
-                name = tool_call.get("name")
-                args = tool_call.get("args") or {}
-                tool = self._tool_by_name(name) if name else None
-                if tool is None:
-                    content = f"Error: unknown tool {name!r}"
-                else:
-                    try:
-                        content = await tool.ainvoke(args, config, **kwargs)
-                    except Exception as exc:  # noqa: BLE001 - the LLM should see the failure
-                        content = f"Error: {exc}"
-                if not isinstance(content, str):
-                    content = str(content)
-                messages.append(ToolMessage(content=content, tool_call_id=tool_call.get("id", ""), name=name))
+        if exhausted:
+            logger.warning("Stage hit the %d-round tool-call limit; returning the last response", MAX_TOOL_ROUNDS)
         content = getattr(response, "content", "") if response is not None else ""
         return content if isinstance(content, str) else str(content)
+
+    async def _execute_tool_round(
+        self,
+        llm: Runnable,
+        messages: list,
+        config: Optional[RunnableConfig],
+        kwargs: dict,
+    ):
+        """Run one LLM round; execute any tool calls and append their results.
+
+        Returns the response and whether the tool budget was exhausted (i.e.
+        the response still carried tool calls after the loop ran).
+        """
+        response = await llm.ainvoke(messages, config, **kwargs)
+        tool_calls = getattr(response, "tool_calls", None) or []
+        if not tool_calls:
+            return response, False
+        messages.append(response)
+        for tool_call in tool_calls:
+            name = tool_call.get("name")
+            args = tool_call.get("args") or {}
+            tool = self._tool_by_name(name) if name else None
+            if tool is None:
+                content = f"Error: unknown tool {name!r}"
+            else:
+                try:
+                    content = await tool.ainvoke(args, config, **kwargs)
+                except Exception as exc:  # noqa: BLE001 - the LLM should see the failure
+                    content = f"Error: {exc}"
+            if not isinstance(content, str):
+                content = str(content)
+            messages.append(ToolMessage(content=content, tool_call_id=tool_call.get("id", ""), name=name))
+        return response, True
 
     def invoke(self, state: Input, config: Optional[RunnableConfig] = None, **kwargs: Any) -> Output:
         """
@@ -250,25 +270,41 @@ class Stage(Runnable[Input, Output]):
         messages = prompt.to_messages()
         llm = self.create_llm()
         response = None
+        exhausted = False
         for _ in range(MAX_TOOL_ROUNDS):
-            response = llm.invoke(messages, config, **kwargs)
-            tool_calls = getattr(response, "tool_calls", None) or []
-            if not tool_calls:
+            response, exhausted = self._execute_tool_round_sync(llm, messages, config, kwargs)
+            if not exhausted:
                 break
-            messages.append(response)
-            for tool_call in tool_calls:
-                name = tool_call.get("name")
-                args = tool_call.get("args") or {}
-                tool = self._tool_by_name(name) if name else None
-                if tool is None:
-                    content = f"Error: unknown tool {name!r}"
-                else:
-                    try:
-                        content = tool.invoke(args, config, **kwargs)
-                    except Exception as exc:  # noqa: BLE001 - the LLM should see the failure
-                        content = f"Error: {exc}"
-                if not isinstance(content, str):
-                    content = str(content)
-                messages.append(ToolMessage(content=content, tool_call_id=tool_call.get("id", ""), name=name))
+        if exhausted:
+            logger.warning("Stage hit the %d-round tool-call limit; returning the last response", MAX_TOOL_ROUNDS)
         content = getattr(response, "content", "") if response is not None else ""
         return content if isinstance(content, str) else str(content)
+
+    def _execute_tool_round_sync(
+        self,
+        llm: Runnable,
+        messages: list,
+        config: Optional[RunnableConfig],
+        kwargs: dict,
+    ):
+        """Sync twin of _execute_tool_round; see its docstring."""
+        response = llm.invoke(messages, config, **kwargs)
+        tool_calls = getattr(response, "tool_calls", None) or []
+        if not tool_calls:
+            return response, False
+        messages.append(response)
+        for tool_call in tool_calls:
+            name = tool_call.get("name")
+            args = tool_call.get("args") or {}
+            tool = self._tool_by_name(name) if name else None
+            if tool is None:
+                content = f"Error: unknown tool {name!r}"
+            else:
+                try:
+                    content = tool.invoke(args, config, **kwargs)
+                except Exception as exc:  # noqa: BLE001 - the LLM should see the failure
+                    content = f"Error: {exc}"
+            if not isinstance(content, str):
+                content = str(content)
+            messages.append(ToolMessage(content=content, tool_call_id=tool_call.get("id", ""), name=name))
+        return response, True

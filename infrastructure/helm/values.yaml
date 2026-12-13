@@ -75,7 +75,7 @@ assistant:
     openai:
       # The chart no longer installs Ollama — point this at any OpenAI-compatible provider.
       SETTINGS_OPENAI_MODEL: qwen3:4b
-      SETTINGS_OPENAI_BASE_URL: http://ollama:11434/v1
+      SETTINGS_OPENAI_BASE_URL: https://api.openai.com/v1
       SETTINGS_OPENAI_API_KEY: "changeme"
 
 subagents:
