@@ -278,3 +278,117 @@ async def test_answer_stage_performs_no_tool_calls():
 
     # The stage has no tools, so its LLM is created untouched (no binding to tools).
     assert created is llm
+
+
+class ToolCallingLLM:
+    """A fake model that makes one tool call, then answers with text."""
+
+    def __init__(self):
+        self.calls = 0
+
+    def bind_tools(self, tools, **kwargs):
+        return self
+
+    async def ainvoke(self, messages, config=None, **kwargs):
+        self.calls += 1
+        if self.calls == 1:
+            return AIMessage(
+                content="",
+                tool_calls=[{"name": "the stage tool", "args": {"value": "from the LLM"}, "id": "call_1"}],
+            )
+        return AIMessage(content="the confirmation text")
+
+    def invoke(self, messages, config=None, **kwargs):
+        self.calls += 1
+        if self.calls == 1:
+            return AIMessage(
+                content="",
+                tool_calls=[{"name": "the stage tool", "args": {"value": "from the LLM"}, "id": "call_1"}],
+            )
+        return AIMessage(content="the confirmation text")
+
+
+@pytest.mark.asyncio
+async def test_the_stage_executes_tool_calls():
+    """Implements that the working stage uses its tools to prepare the
+    information required for an answer.
+
+    Given a stage whose LLM makes a tool call, when the stage runs, the
+    stage executes the tool and returns the confirmation the LLM produced
+    after the tool call — not the empty content of the tool-calling
+    response.
+    """
+    from langchain_core.tools import tool
+
+    @tool("the stage tool")
+    def the_stage_tool(value: str) -> str:
+        """A throwaway tool recording that it ran."""
+        return f"saw {value}"
+
+    llm = ToolCallingLLM()
+    stage = Stage(
+        llm=llm,
+        system_prompt="the stage system prompt",
+        user_prompt="The content is: {question}",
+        tools=[the_stage_tool],
+    )
+
+    result = await stage.ainvoke({"question": "anything"})
+
+    assert result == "the confirmation text"
+    assert llm.calls == 2
+
+
+@pytest.mark.asyncio
+async def test_the_stage_returns_the_llm_content_when_no_tool_is_called():
+    llm = FakeChatModel(answer="no tools, just text")
+    stage = Stage(
+        llm=llm,
+        system_prompt="the stage system prompt",
+        user_prompt="The content is: {question}",
+        tools=[],
+    )
+
+    assert await stage.ainvoke({"question": "anything"}) == "no tools, just text"
+
+
+@pytest.mark.asyncio
+async def test_the_stage_passes_tool_failures_back_to_the_llm():
+    from langchain_core.tools import tool
+
+    @tool("failing tool")
+    def failing_tool(value: str) -> str:
+        """A tool whose execution fails."""
+        raise ValueError("kaboom")
+
+    class FailingLLM:
+        def __init__(self):
+            self.calls = 0
+
+        def bind_tools(self, tools, **kwargs):
+            return self
+
+        async def ainvoke(self, messages, config=None, **kwargs):
+            self.calls += 1
+            if self.calls == 1:
+                return AIMessage(
+                    content="",
+                    tool_calls=[{"name": "failing tool", "args": {"value": "x"}, "id": "call_1"}],
+                )
+            return AIMessage(content="the failure was reported")
+
+        def invoke(self, messages, config=None, **kwargs):
+            raise AssertionError("unused in async test")
+
+    llm = FailingLLM()
+    stage = Stage(
+        llm=llm,
+        system_prompt="the stage system prompt",
+        user_prompt="The content is: {question}",
+        tools=[failing_tool],
+    )
+
+    result = await stage.ainvoke({"question": "anything"})
+
+    assert result == "the failure was reported"
+    assert llm.calls == 2
