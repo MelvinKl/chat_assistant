@@ -220,10 +220,14 @@ class ChatGraph:
         return {"question": working_question}
 
     async def _determine_language_node(self, state: dict, config: Optional[RunnableConfig] = None) -> dict:
-        question_language = detect(state["question"])
+        question = state.get("question") or ""
+        try:
+            question_language = detect(question) if question.strip() else "en"
+        except Exception:
+            question_language = "en"
         logger.info(
             'Detected langauge for question "%s": %s',
-            state["question"],
+            question,
             question_language,
         )
         return {"question_language": question_language}
