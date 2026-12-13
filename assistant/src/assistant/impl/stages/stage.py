@@ -182,6 +182,28 @@ class Stage(Runnable[Input, Output]):
             return None
         return [name for name in selection if name in self._mcp_servers]
 
+    @staticmethod
+    def _fallback_content(messages: list, response, state: Input) -> str:
+        """Pick the best available final content.
+
+        When the tool budget is exhausted, the last response may still carry
+        tool calls and no text. Return the last non-empty assistant message
+        found, falling back to the state's question so the downstream nodes
+        never see an empty question.
+        """
+        if response is not None:
+            content = getattr(response, "content", "")
+            if isinstance(content, str) and content.strip():
+                return content
+        for message in reversed(messages):
+            if getattr(message, "type", None) != "ai":
+                continue
+            content = getattr(message, "content", "")
+            if isinstance(content, str) and content.strip():
+                return content
+        question = state.get("question") if isinstance(state, dict) else None
+        return question if isinstance(question, str) else ""
+
     async def ainvoke(self, state: Input, config: Optional[RunnableConfig] = None, **kwargs: Any) -> Output:
         """
         Runs the stage: invokes the stage LLM with the stage's system prompt
@@ -211,9 +233,10 @@ class Stage(Runnable[Input, Output]):
             if not exhausted:
                 break
         if exhausted:
-            logger.warning("Stage hit the %d-round tool-call limit; returning the last response", MAX_TOOL_ROUNDS)
-        content = getattr(response, "content", "") if response is not None else ""
-        return content if isinstance(content, str) else str(content)
+            logger.warning(
+                "Stage hit the %d-round tool-call limit; falling back to the last available content", MAX_TOOL_ROUNDS
+            )
+        return self._fallback_content(messages, response, state)
 
     async def _execute_tool_round(
         self,
@@ -276,9 +299,10 @@ class Stage(Runnable[Input, Output]):
             if not exhausted:
                 break
         if exhausted:
-            logger.warning("Stage hit the %d-round tool-call limit; returning the last response", MAX_TOOL_ROUNDS)
-        content = getattr(response, "content", "") if response is not None else ""
-        return content if isinstance(content, str) else str(content)
+            logger.warning(
+                "Stage hit the %d-round tool-call limit; falling back to the last available content", MAX_TOOL_ROUNDS
+            )
+        return self._fallback_content(messages, response, state)
 
     def _execute_tool_round_sync(
         self,

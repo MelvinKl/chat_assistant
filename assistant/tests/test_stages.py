@@ -392,3 +392,114 @@ async def test_the_stage_passes_tool_failures_back_to_the_llm():
 
     assert result == "the failure was reported"
     assert llm.calls == 2
+
+
+@pytest.mark.asyncio
+async def test_stage_falls_back_to_question_when_tool_budget_exhausts():
+    """A stage whose LLM never stops making tool calls must not return an
+    empty question downstream; it falls back to the state's question."""
+
+    from langchain_core.tools import tool
+
+    @tool("looping tool")
+    def looping_tool(value: str) -> str:
+        """A tool that always runs."""
+        return "ran"
+
+    class LoopingLLM:
+        def __init__(self):
+            self.calls = 0
+
+        def bind_tools(self, tools, **kwargs):
+            return self
+
+        async def ainvoke(self, messages, config=None, **kwargs):
+            self.calls += 1
+            return AIMessage(
+                content="",
+                tool_calls=[{"name": "looping tool", "args": {"value": "x"}, "id": f"call_{self.calls}"}],
+            )
+
+        def invoke(self, messages, config=None, **kwargs):
+            raise AssertionError("unused in async test")
+
+    llm = LoopingLLM()
+    stage = Stage(
+        llm=llm,
+        system_prompt="the stage system prompt",
+        user_prompt="The content is: {question}",
+        tools=[looping_tool],
+    )
+
+    result = await stage.ainvoke({"question": "the user question"})
+
+    assert result == "the user question"
+    assert llm.calls == 8
+
+
+@pytest.mark.asyncio
+async def test_stage_returns_last_assistant_text_when_tool_budget_exhausts():
+    """When the tool budget exhausts but an earlier assistant message carried
+    text, the stage returns that text instead of the state's question."""
+
+    from langchain_core.tools import tool
+
+    @tool("looping tool 2")
+    def looping_tool_2(value: str) -> str:
+        """A tool that always runs."""
+        return "ran"
+
+    class ExhaustiveTextLLM:
+        def __init__(self):
+            self.calls = 0
+
+        def bind_tools(self, tools, **kwargs):
+            return self
+
+        async def ainvoke(self, messages, config=None, **kwargs):
+            self.calls += 1
+            if self.calls == 1:
+                return AIMessage(
+                    content="an earlier thought",
+                    tool_calls=[{"name": "looping tool 2", "args": {"value": "x"}, "id": "call_1"}],
+                )
+            return AIMessage(
+                content="", tool_calls=[{"name": "looping tool 2", "args": {"value": "x"}, "id": f"call_{self.calls}"}]
+            )
+
+        def invoke(self, messages, config=None, **kwargs):
+            raise AssertionError("unused in async test")
+
+    llm = ExhaustiveTextLLM()
+    stage = Stage(
+        llm=llm,
+        system_prompt="the stage system prompt",
+        user_prompt="The content is: {question}",
+        tools=[looping_tool_2],
+    )
+
+    assert await stage.ainvoke({"question": "the user question"}) == "an earlier thought"
+
+
+@pytest.mark.asyncio
+async def test_determine_language_node_tolerates_empty_question():
+    from unittest.mock import patch
+
+    from assistant.impl.graph.chat_graph import ChatGraph
+
+    with patch("assistant.impl.graph.chat_graph.StateGraph", autospec=True):
+        graph = ChatGraph(
+            llm=FakeChatModel(answer="x"),
+            question_rephraser=None,
+            mcp_agent=None,
+            working=None,
+            answer=None,
+            post_answer=None,
+            information_settings=None,
+        )
+
+    result = await graph._determine_language_node({"question": ""})
+    assert result == {"question_language": "en"}
+
+    result = await graph._determine_language_node({"question": "What is the weather like in my city today?"})
+    assert result["question_language"] == "en"
