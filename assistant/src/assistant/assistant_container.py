@@ -96,6 +96,7 @@ def _di_config(binder: Binder) -> None:
         model=settings_openai.model,
         base_url=settings_openai.base_url,
         api_key=settings_openai.api_key,
+        reasoning_effort=settings_openai.reasoning_effort or None,
     )
 
     server_tools: dict[str, list[BaseTool]] = {}

@@ -169,6 +169,34 @@ def test_llm_created_from_openai_settings():
                 os.environ[name] = value
 
 
+def test_reasoning_effort_read_from_environment():
+    """The SETTINGS_OPENAI_REASONING_EFFORT environment variable is read by
+    the OpenAI settings, and the container creates the chat model with it.
+    Unset leaves the chat model without a reasoning effort (the gateway default).
+    """
+    name = "SETTINGS_OPENAI_REASONING_EFFORT"
+    old_value = os.environ.get(name)
+    os.environ[name] = "none"
+    try:
+        settings = OpenAISetttings()
+        assert settings.reasoning_effort == "none"
+        llm = ChatOpenAI(
+            model=settings.model or "gpt-test",
+            base_url=settings.base_url or "http://llm.test:8080",
+            api_key=settings.api_key or "sk-test",
+            reasoning_effort=settings.reasoning_effort or None,
+        )
+        assert llm.reasoning_effort == "none"
+    finally:
+        if old_value is None:
+            os.environ.pop(name, None)
+        else:
+            os.environ[name] = old_value
+
+    settings_unset = OpenAISetttings()
+    assert settings_unset.reasoning_effort == ""
+
+
 def test_prompt_settings_read_from_environment():
     """Implements "the prompt settings are read from the environment"
     (requirements/configuration.feature)

@@ -10,3 +10,4 @@ class OpenAISetttings(BaseSettings):
     api_key: str = Field(default="")
     model: str = Field(default="")
     base_url: str = Field(default="")
+    reasoning_effort: str = Field(default="")

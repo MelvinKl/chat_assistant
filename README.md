@@ -69,6 +69,7 @@ By default, the assistant has egress enabled to internal networks (10.0.0.0/8, 1
 |`assistant.settings.openai.SETTINGS_OPENAI_MODEL`|`qwen3:4b`|The used LLM.|
 |`assistant.settings.openai.SETTINGS_OPENAI_BASE_URL`|`https://api.openai.com/v1`|The host of the LLM provider. The chart ships no Ollama; point this at any OpenAI-compatible provider.|
 |`assistant.settings.openai.SETTINGS_OPENAI_API_KEY`|`changeme`|The apikey for the LLM provider.|
+|`assistant.settings.openai.SETTINGS_OPENAI_REASONING_EFFORT`|-|Optional reasoning effort for the configured LLM (e.g. `none`, `low`, `high`). Sent as `reasoning_effort` on the request; unset leaves the serving provider's default.|
 
 ### Other Settings
 |Key|Default value|Explanation|
