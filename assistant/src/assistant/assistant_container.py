@@ -42,11 +42,12 @@ def _get_mcp_tools(
     """Load the tools of every configured MCP server.
 
     Returns the tools grouped under each server's ``agent`` key — ``None`` the
-    main agent, a subagent name that subagent, ``preprocessing``/
-    ``postprocessing`` the respective stage, ``working``/``post_answer``
-    the three-stage Working/Post-answer stages. When ``server_tools`` is given,
-    the loaded tools of every server that loaded successfully are additionally
-    recorded in it, keyed by the server name.
+    main agent (the merged working/decide agent), a subagent name that
+    subagent, ``preprocessing``/``postprocessing`` the legacy stages,
+    ``working`` the working stage folded into the main agent, ``post_answer``
+    the post-answer stage. When ``server_tools`` is given, the loaded tools
+    of every server that loaded successfully are additionally recorded in it,
+    keyed by the server name.
     """
     tools: dict[str | None, list[BaseTool]] = {}
     sampling_callback = create_sampling_callback(llm)
@@ -126,18 +127,11 @@ def _di_config(binder: Binder) -> None:
 
     mcp_agent = create_deep_agent(
         model=llm,
-        tools=tools.get(None, []),
+        tools=[*tools.get(None, []), *tools.get("working", [])],
         subagents=subagents,
+        system_prompt=settings_prompt.working_system_prompt or None,
     )
 
-    binder.bind(
-        "question_rephraser",
-        Rephraser(
-            llm=llm,
-            system_prompt=settings_prompt.rephrase_question_system_prompt,
-            user_prompt=settings_prompt.rephrase_question_user_prompt,
-        ),
-    )
     binder.bind(
         "answer_rephraser",
         Rephraser(
@@ -165,17 +159,6 @@ def _di_config(binder: Binder) -> None:
             user_prompt="The returned answer is: {processed_answer}",
             tools=tools.get("postprocessing", []),
             mcp_servers=stage_mcp_servers("postprocessing"),
-            system_one=settings_system_one,
-        ),
-    )
-    binder.bind(
-        "working",
-        Stage(
-            llm=llm,
-            system_prompt=settings_prompt.working_system_prompt,
-            user_prompt="The question is: {question}",
-            tools=tools.get("working", []),
-            mcp_servers=stage_mcp_servers("working"),
             system_one=settings_system_one,
         ),
     )

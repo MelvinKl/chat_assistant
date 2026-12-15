@@ -35,8 +35,6 @@ ENV = {
     "SETTINGS_OPENAI_API_KEY": "test-api-key",
     "SETTINGS_OPENAI_MODEL": "test-model",
     "SETTINGS_OPENAI_BASE_URL": "http://test-url",
-    "SETTINGS_PROMPTS_REPHRASE_QUESTION_SYSTEM_PROMPT": "question system prompt",
-    "SETTINGS_PROMPTS_REPHRASE_QUESTION_USER_PROMPT": "question user prompt",
     "SETTINGS_PROMPTS_REPHRASE_ANSWER_SYSTEM_PROMPT": "answer system prompt",
     "SETTINGS_PROMPTS_REPHRASE_ANSWER_USER_PROMPT": "answer user prompt",
     "SETTINGS_PROMPTS_PREPROCESSING_SYSTEM_PROMPT": "preprocessing system prompt",
@@ -69,11 +67,9 @@ def configured_container():
         configure()
         injector = inject.get_injector_or_die()
         yield {
-            "question_rephraser": injector.get_instance("question_rephraser"),
             "answer_rephraser": injector.get_instance("answer_rephraser"),
             "preprocessing": injector.get_instance("preprocessing"),
             "postprocessing": injector.get_instance("postprocessing"),
-            "working": injector.get_instance("working"),
             "answer": injector.get_instance("answer"),
             "post_answer": injector.get_instance("post_answer"),
         }
@@ -173,23 +169,6 @@ def chart_prompt_settings() -> dict:
     return values["assistant"]["settings"]["prompt"]
 
 
-def test_question_rephraser_uses_question_prompts(configured_container):
-    """Implements "the question rephraser uses the question rephrasing prompts"
-    (requirements/rephraser.feature)
-
-    The question rephraser bound by the container carries the question
-    rephrasing prompts of the prompt settings in its prompt template.
-    """
-    rephraser = configured_container["question_rephraser"]
-    messages = rephraser._prompt_template.messages
-    assert [type(message).__name__ for message in messages] == [
-        "SystemMessagePromptTemplate",
-        "HumanMessagePromptTemplate",
-    ]
-    assert messages[0].prompt.template == ENV["SETTINGS_PROMPTS_REPHRASE_QUESTION_SYSTEM_PROMPT"]
-    assert messages[1].prompt.template == ENV["SETTINGS_PROMPTS_REPHRASE_QUESTION_USER_PROMPT"]
-
-
 def test_answer_rephraser_uses_answer_prompts(configured_container):
     """Implements "the answer rephraser uses the answer rephrasing prompts"
     (requirements/rephraser.feature)
@@ -205,25 +184,6 @@ def test_answer_rephraser_uses_answer_prompts(configured_container):
     ]
     assert messages[0].prompt.template == ENV["SETTINGS_PROMPTS_REPHRASE_ANSWER_SYSTEM_PROMPT"]
     assert messages[1].prompt.template == ENV["SETTINGS_PROMPTS_REPHRASE_ANSWER_USER_PROMPT"]
-
-
-def test_default_question_prompts_cover_graph_state():
-    """Implements "the default question rephrasing prompts cover the graph state"
-    (requirements/rephraser.feature)
-
-    The chart default question rephrasing prompts (the values the README's
-    Prompts table documents) reference the question, history and additional
-    information placeholders of the chat graph state, and the system prompt
-    instructs rephrasing the question with the relevant information from the
-    history.
-    """
-    prompts = chart_prompt_settings()
-    user_prompt = prompts["SETTINGS_PROMPTS_REPHRASE_QUESTION_USER_PROMPT"]
-    system_prompt = prompts["SETTINGS_PROMPTS_REPHRASE_QUESTION_SYSTEM_PROMPT"]
-    for placeholder in ("{question}", "{history}", "{additional_info}"):
-        assert placeholder in user_prompt
-    assert "rephrase" in system_prompt
-    assert "history" in system_prompt
 
 
 def test_default_answer_prompts_rephrase_in_question_language():
@@ -248,23 +208,11 @@ def test_container_binds_agent_components(configured_container):
     (requirements/configuration.feature)
 
     Configuring the dependency container binds the agent components: the
-    question rephraser is bound with the question rephrasing prompts, the
     answer rephraser is bound with the answer rephrasing prompts, the tools,
     the MCP settings, the information settings and the chat graph are bound,
     and the MCP agent is bound as the deep agent of the container's LLM.
     """
     injector = inject.get_injector_or_die()
-
-    # The question rephraser is bound with the question rephrasing prompts.
-    question_rephraser = configured_container["question_rephraser"]
-    assert (
-        question_rephraser._prompt_template.messages[0].prompt.template
-        == ENV["SETTINGS_PROMPTS_REPHRASE_QUESTION_SYSTEM_PROMPT"]
-    )
-    assert (
-        question_rephraser._prompt_template.messages[1].prompt.template
-        == ENV["SETTINGS_PROMPTS_REPHRASE_QUESTION_USER_PROMPT"]
-    )
 
     # The answer rephraser is bound with the answer rephrasing prompts.
     answer_rephraser = configured_container["answer_rephraser"]
@@ -401,14 +349,10 @@ def test_subagent_without_assigned_servers_receives_no_tools(deep_agent_config):
     assert ghost["tools"] == []
 
 
-def test_container_binds_working_answer_post_answer_stages(configured_container):
-    """The container binds the three stages: the working stage with its
-    system prompt, the answer stage with the configured answer prompts and
-    no tools, and the post-answer stage with its system prompt."""
-    working = configured_container["working"]
-    assert isinstance(working, Stage)
-    assert working._prompt_template.messages[0].prompt.template == ENV["SETTINGS_PROMPTS_WORKING_SYSTEM_PROMPT"]
-
+def test_container_binds_answer_and_post_answer_stages(configured_container):
+    """The container binds the answer and post-answer stages: the answer
+    stage with the configured answer prompts and no tools, and the post-answer
+    stage with its system prompt."""
     answer = configured_container["answer"]
     assert isinstance(answer, Stage)
     assert answer._prompt_template.messages[0].prompt.template == ENV["SETTINGS_PROMPTS_ANSWER_SYSTEM_PROMPT"]
@@ -484,21 +428,33 @@ def stage_servers_config(tmp_path):
     from assistant.assistant_container import configure
 
     try:
-        with patch("assistant.assistant_container.MultiServerMCPClient", side_effect=client_side_effect):
+        with (
+            patch("assistant.assistant_container.MultiServerMCPClient", side_effect=client_side_effect),
+            patch("assistant.assistant_container.create_deep_agent") as mock_create_deep_agent,
+        ):
             configure()
-            yield {"working_tool": working_tool, "post_answer_tool": post_answer_tool}
+            yield {
+                "working_tool": working_tool,
+                "post_answer_tool": post_answer_tool,
+                "create_deep_agent": mock_create_deep_agent,
+            }
     finally:
         os.environ.clear()
         os.environ.update(old_env)
         configure()
 
 
-def test_working_stage_receives_the_tools_of_its_assigned_servers(stage_servers_config):
-    """The working stage carries the tools of the servers assigned to it."""
-    working = inject.get_injector_or_die().get_instance("working")
+def test_merged_agent_receives_the_tools_of_the_working_servers(stage_servers_config):
+    """Implements "the container binds the merged working agent"
+    (requirements/configuration.feature)
 
-    assert working._mcp_servers == {"working-server": [stage_servers_config["working_tool"]]}
-    assert working._tools == [stage_servers_config["working_tool"]]
+    The merged agent is created with the tools of the servers assigned to
+    the working stage and the working system prompt as its system
+    instructions."""
+    call = stage_servers_config["create_deep_agent"].call_args
+    assert call is not None
+    assert call.kwargs["tools"] == [stage_servers_config["working_tool"]]
+    assert call.kwargs["system_prompt"] == ENV["SETTINGS_PROMPTS_WORKING_SYSTEM_PROMPT"]
 
 
 def test_post_answer_stage_receives_the_tools_of_its_assigned_servers(stage_servers_config):

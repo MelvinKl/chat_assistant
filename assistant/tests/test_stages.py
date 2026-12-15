@@ -226,17 +226,11 @@ def test_the_system_one_model_filters_the_mcp_servers_available_to_a_stage():
 
 
 @pytest.mark.asyncio
-async def test_working_answer_post_answer_stages_render_their_prompts():
-    """The working, answer and post-answer stages render the content they run
-    on: the working stage on the question, the answer stage on the prepared
-    information, the post-answer stage on the prepared information and the
-    returned answer."""
+async def test_answer_post_answer_stages_render_their_prompts():
+    """The answer and post-answer stages render the content they run on: the
+    answer stage on the prepared information, the post-answer stage on the
+    prepared information and the returned answer."""
     llm = FakeChatModel(answer="the stage answer")
-    working = Stage(
-        llm=llm,
-        system_prompt="the working system prompt",
-        user_prompt="The question is: {question}",
-    )
     answer = Stage(
         llm=llm,
         system_prompt="the answer system prompt",
@@ -255,7 +249,6 @@ async def test_working_answer_post_answer_stages_render_their_prompts():
         "processed_answer": "the formulated answer",
     }
 
-    await working.ainvoke(state)
     await answer.ainvoke(state)
     await post_answer.ainvoke(state)
 
@@ -490,9 +483,7 @@ async def test_determine_language_node_tolerates_empty_question():
     with patch("assistant.impl.graph.chat_graph.StateGraph", autospec=True):
         graph = ChatGraph(
             llm=FakeChatModel(answer="x"),
-            question_rephraser=None,
             mcp_agent=None,
-            working=None,
             answer=None,
             post_answer=None,
             information_settings=None,

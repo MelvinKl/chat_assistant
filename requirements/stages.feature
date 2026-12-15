@@ -32,10 +32,10 @@ Feature: Question answering stages
     When the stage LLM is created
     Then the MCP servers available to the stage are filtered by the SystemOne model
 
-  Scenario: the working stage takes the question and prepares the information required for an answer
-    Given a chat graph with an explicit working stage
-    When the working stage runs on the question
-    Then the working stage uses its tools to prepare the information required for an answer
+  Scenario: the working node gathers the information required for an answer
+    Given a chat graph with a merged working node
+    When the working node runs on the question with the entire chat history
+    Then the working node's agent uses its tools to gather the information required for an answer
     And the prepared information is handed to the answer stage
 
   Scenario: the answer stage formulates the answer with no tools

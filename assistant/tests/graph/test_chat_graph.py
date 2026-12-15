@@ -19,21 +19,9 @@ def fake_llm():
 
 
 @pytest.fixture
-def fake_question_rephraser() -> AsyncMock:
-    """Async version so `ainvoke` works in rephrase question node."""
-    return AsyncMock(name="question_rephraser")
-
-
-@pytest.fixture
 def fake_mcp_agent() -> AsyncMock:
-    """The decide node awaits this."""
+    """The merged working node awaits this."""
     return AsyncMock(name="mcp_agent")
-
-
-@pytest.fixture
-def fake_working() -> AsyncMock:
-    """Async version so `ainvoke` works in the working node."""
-    return AsyncMock(name="working")
 
 
 @pytest.fixture
@@ -81,9 +69,7 @@ def fake_mcp_settings() -> MagicMock:
 @pytest.fixture
 def chat_graph(
     fake_llm,
-    fake_question_rephraser,
     fake_mcp_agent,
-    fake_working,
     fake_answer,
     fake_post_answer,
     fake_info_settings,
@@ -92,9 +78,7 @@ def chat_graph(
     with patch("assistant.impl.graph.chat_graph.StateGraph", autospec=True):
         cg = ChatGraph(
             llm=fake_llm,
-            question_rephraser=fake_question_rephraser,
             mcp_agent=fake_mcp_agent,
-            working=fake_working,
             answer=fake_answer,
             post_answer=fake_post_answer,
             information_settings=fake_info_settings,
@@ -107,9 +91,7 @@ def chat_graph(
 @pytest.fixture
 def chat_graph_with_system_one(
     fake_llm,
-    fake_question_rephraser,
     fake_mcp_agent,
-    fake_working,
     fake_answer,
     fake_post_answer,
     fake_info_settings,
@@ -122,9 +104,7 @@ def chat_graph_with_system_one(
     with patch("assistant.impl.graph.chat_graph.StateGraph", autospec=True):
         cg = ChatGraph(
             llm=fake_llm,
-            question_rephraser=fake_question_rephraser,
             mcp_agent=fake_mcp_agent,
-            working=fake_working,
             answer=fake_answer,
             post_answer=fake_post_answer,
             information_settings=fake_info_settings,
@@ -157,9 +137,7 @@ def unreachable_system_one() -> MagicMock:
 @pytest.fixture
 def wired_chat_graph(
     fake_llm,
-    fake_question_rephraser,
     fake_mcp_agent,
-    fake_working,
     fake_answer,
     fake_post_answer,
     fake_info_settings,
@@ -168,9 +146,7 @@ def wired_chat_graph(
     image export are read without mocks in the way."""
     return ChatGraph(
         llm=fake_llm,
-        question_rephraser=fake_question_rephraser,
         mcp_agent=fake_mcp_agent,
-        working=fake_working,
         answer=fake_answer,
         post_answer=fake_post_answer,
         information_settings=fake_info_settings,
@@ -182,13 +158,11 @@ def wired_chat_graph(
 ########################################################################################
 class TestGraphNodeNames:
     def test_enum_values(self):
-        """Implements "the graph contains the six processing nodes"
+        """Implements "the graph contains the four processing nodes"
         (requirements/chat-graph.feature)
         """
         assert GraphNodeNames.WORKING == "working"
-        assert GraphNodeNames.REPHRASE_QUESTION == "rephrase_question"
         assert GraphNodeNames.DETERMINE_LANGUAGE == "determine_language"
-        assert GraphNodeNames.DECIDE == "decide"
         assert GraphNodeNames.ANSWER == "answer"
         assert GraphNodeNames.POST_ANSWER == "post_answer"
 
@@ -218,7 +192,10 @@ class TestChatGraph:
             fake_gs.create = MagicMock()
             result = await chat_graph.ainvoke(messages)
         fake_gs.create.assert_called_once_with(
-            history=["user: hello", "bot: hi"],
+            history=[
+                {"role": "user", "content": "hello"},
+                {"role": "bot", "content": "hi"},
+            ],
             question="meaning of life?",
             additional_info="extra context",
         )
@@ -298,7 +275,7 @@ class TestChatGraph:
         unreachable_system_one.ainvoke.assert_awaited_once()
         # ... and concludes the goal is unreachable: the stages up to the
         # answer generation do not run and neither does the compiled graph.
-        chat_graph_with_system_one._working.ainvoke.assert_not_awaited()
+        chat_graph_with_system_one._mcp_agent.ainvoke.assert_not_awaited()
         chat_graph_with_system_one._post_answer.ainvoke.assert_not_awaited()
         chat_graph_with_system_one._graph.ainvoke.assert_not_awaited()
         # The returned answer informs the user that no MCP servers are
@@ -309,13 +286,28 @@ class TestChatGraph:
     # Node level unit tests                                              #
     # ------------------------------------------------------------------ #
     @pytest.mark.asyncio
-    async def test_working_node(self, chat_graph, fake_working):
-        """The Working stage node takes in the question and prepares it."""
-        fake_working.ainvoke.return_value = "the working question"
-        state_dict = {"question": "the question"}
+    async def test_working_node(self, chat_graph, fake_mcp_agent):
+        """The merged working node asks the agent the question with the full chat history."""
+        fake_mcp_agent.ainvoke.return_value = {"messages": [MagicMock(content="the gathered information")]}
+        state_dict = {
+            "question": "the question",
+            "history": [
+                {"role": "user", "content": "earlier question"},
+                {"role": "assistant", "content": "earlier answer"},
+            ],
+        }
         result = await chat_graph._working_node(state_dict)
-        assert result == {"question": "the working question"}
-        fake_working.ainvoke.assert_awaited_once_with(state_dict, None)
+        assert result == {"raw_answer": "the gathered information", "prepared_information": "the gathered information"}
+        fake_mcp_agent.ainvoke.assert_awaited_once_with(
+            {
+                "messages": [
+                    {"role": "user", "content": "earlier question"},
+                    {"role": "assistant", "content": "earlier answer"},
+                    {"role": "user", "content": "the question"},
+                ]
+            },
+            None,
+        )
 
     @pytest.mark.asyncio
     async def test_determine_language_node(self, chat_graph):
@@ -327,22 +319,17 @@ class TestChatGraph:
             assert result == {"question_language": "de"}
 
     @pytest.mark.asyncio
-    async def test_rephrase_question_node(self, chat_graph, fake_question_rephraser):
-        fake_question_rephraser.ainvoke.return_value = "Rephrased?"
-        state_dict = {"question": "old", "history": ["user: hi", "assistant: hello"]}
-        result = await chat_graph._rephrase_question_node(state_dict)
-        assert result == {"question": "Rephrased?"}
-        fake_question_rephraser.ainvoke.assert_awaited_once_with(state_dict, None)
-
-    @pytest.mark.asyncio
-    async def test_decide_node(self, chat_graph, fake_mcp_agent):
-        """Implements "the decide node asks the MCP agent the rephrased question"
+    async def test_working_node_returns_gathered_information_for_empty_history(self, chat_graph, fake_mcp_agent):
+        """Implements "the working node asks the MCP agent the question with the entire chat history"
         (requirements/chat-graph.feature)
         """
         fake_mcp_agent.ainvoke.return_value = {"messages": [MagicMock(content="42")]}
-        result = await chat_graph._decide_node({"question": "meaning of life"})
+        result = await chat_graph._working_node({"question": "meaning of life", "history": []})
         assert result == {"raw_answer": "42", "prepared_information": "42"}
-        fake_mcp_agent.ainvoke.assert_awaited_once_with({"messages": "meaning of life"}, None)
+        fake_mcp_agent.ainvoke.assert_awaited_once_with(
+            {"messages": [{"role": "user", "content": "meaning of life"}]},
+            None,
+        )
 
     @pytest.mark.asyncio
     async def test_answer_node(self, chat_graph, fake_answer):
@@ -382,12 +369,10 @@ class TestChatGraph:
             chat_graph._add_nodes()
 
             sg_mock.add_node.assert_any_call(GraphNodeNames.WORKING, chat_graph._working_node)
-            sg_mock.add_node.assert_any_call(GraphNodeNames.REPHRASE_QUESTION, chat_graph._rephrase_question_node)
             sg_mock.add_node.assert_any_call(GraphNodeNames.DETERMINE_LANGUAGE, chat_graph._determine_language_node)
-            sg_mock.add_node.assert_any_call(GraphNodeNames.DECIDE, chat_graph._decide_node)
             sg_mock.add_node.assert_any_call(GraphNodeNames.ANSWER, chat_graph._answer_node)
             sg_mock.add_node.assert_any_call(GraphNodeNames.POST_ANSWER, chat_graph._post_answer_node)
-            assert sg_mock.add_node.call_count == 6
+            assert sg_mock.add_node.call_count == 4
 
 
 ########################################################################################
@@ -395,22 +380,19 @@ class TestChatGraph:
 ########################################################################################
 class TestGraphWiring:
     def test_wired_graph_edges(self, wired_chat_graph):
-        """Implements "the graph starts with the preprocessing step"
+        """Implements "the graph starts with the working node"
         (requirements/chat-graph.feature)
-        Implements "the question rephrasing feeds the decision"
-        (requirements/chat-graph.feature)
-        Implements "language detection and decision converge into the answer rephrasing"
+        Implements "language detection and the working node converge into the answer node"
         (requirements/chat-graph.feature)
         """
         edges = {(str(edge.source), str(edge.target)) for edge in wired_chat_graph._graph.get_graph().edges}
         assert (START, "working") in edges
         assert ("working", "determine_language") in edges
-        assert ("working", "rephrase_question") in edges
-        assert ("rephrase_question", "decide") in edges
+        assert ("working", "answer") in edges
         assert ("determine_language", "answer") in edges
-        assert ("decide", "answer") in edges
         assert ("answer", "post_answer") in edges
         assert ("post_answer", END) in edges
+        assert not any(source == "rephrase_question" or source == "decide" for source, _ in edges)
 
 
 class TestDrawGraph:

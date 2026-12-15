@@ -7,7 +7,7 @@ class GraphState(TypedDict):
     """Dict for holding the current state of the ChatGraph."""
 
     question: Optional[str]
-    history: list[str]
+    history: list[dict]
     raw_answer: str | None
     prepared_information: str | None
     processed_answer: str | None
@@ -17,7 +17,7 @@ class GraphState(TypedDict):
     @classmethod
     def create(
         cls,
-        history: list[str],
+        history: list[dict],
         question: Optional[str] = None,
         raw_answer: Optional[str] = None,
         prepared_information: Optional[str] = None,
@@ -30,8 +30,9 @@ class GraphState(TypedDict):
 
         Parameters
         ----------
-        history: list[str]
-            Chat history.
+        history: list[dict]
+            Chat history: the messages the user sent before the current
+            question, each a mapping of "role" and "content".
         question: str | None = None
             The question the user asked. Defaults to None
         raw_answer: str | None = None

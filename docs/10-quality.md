@@ -22,20 +22,20 @@ the single source of truth for behaviour, and the pytest oracle under
 |---|---|---|
 | `assist-api.feature` | 4 | the modular assist endpoint |
 | `chat-completions-api.feature` | 9 | the OpenAI-compatible chat completions endpoint |
-| `chat-graph.feature` | 14 | the chat processing graph (six nodes, bracketed by the question answering stages, the SystemOne goal-reachability determination at invocation) |
-| `configuration.feature` | 9 | application settings and container bindings |
+| `chat-graph.feature` | 13 | the chat processing graph (four nodes, bracketed by the answer and post-answer stages and the merged working node, the SystemOne goal-reachability determination at invocation) |
+| `configuration.feature` | 10 | application settings and container bindings |
 | `health-api.feature` | 8 | health/readiness endpoints and the probe thread |
 | `helm-deployment.feature` | 15 | the Helm chart |
 | `local-development.feature` | 11 | the local development environment |
 | `mcp-integration.feature` | 13 | MCP settings loading and client connections |
 | `mcp-sampling.feature` | 13 | the MCP sampling support |
 | `models-api.feature` | 5 | the OpenAI-compatible models endpoints |
-| `rephraser.feature` | 10 | question/answer rephrasing |
+| `rephraser.feature` | 8 | answer rephrasing |
 | `repository-structure.feature` | 6 | documentation–repository consistency |
-| `stages.feature` | 6 | the question answering stages |
+| `stages.feature` | 10 | the merged working node and the answer/post-answer stages |
 | `subagents.feature` | 8 | subagent configuration and tool assignment |
 
-**Total: 131 scenarios.**
+**Total: 133 scenarios.**
 
 **How the alignment is enforced.** Because the oracle is plain pytest (no
 Gherkin runner is a dependency), the join lives in the test docstrings: a test

@@ -5,17 +5,17 @@
 * `README.md` — the primary human-facing documentation (installation,
   configuration tables, directory structure, getting started, development)
 * `requirements/*.feature` — the requirements oracle:
-  `assist-api` (4), `chat-completions-api` (9), `chat-graph` (14),
-  `configuration` (9), `health-api` (8), `helm-deployment` (15),
+  `assist-api` (4), `chat-completions-api` (9), `chat-graph` (13),
+  `configuration` (10), `health-api` (8), `helm-deployment` (15),
   `local-development` (11), `mcp-integration` (13), `mcp-sampling` (13),
-  `models-api` (5), `rephraser` (10), `repository-structure` (6),
-  `stages` (6), `subagents` (8) — 131 scenarios
+  `models-api` (5), `rephraser` (8), `repository-structure` (6),
+  `stages` (10), `subagents` (8) — 133 scenarios
 * `plans/11.md` — the brownfield test-oracle alignment plan (16 steps) whose
   run established this documentation tree and the coverage guard
 * `plans/12.md` — the plan that extended question answering with the
   preprocessing and postprocessing stages
 * `plans/20.md` — the plan that reframes the question answering pipeline
-  around the three explicit stages (working, answer, post-answer)
+  around the answer and post-answer stages and the merged working node
 * `LICENSE` — Apache License 2.0
 * `assistant/pyproject.toml`, `assistant/uv.lock` — the project definition and
   the locked environment
