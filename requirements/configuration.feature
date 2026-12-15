@@ -9,8 +9,7 @@ Feature: Application settings
   Scenario: the prompt settings are read from the environment
     Given the SETTINGS_PROMPTS_ environment variables
     When the prompt settings are created
-    Then the settings carry the question rephrasing system and user prompts
-    And the settings carry the answer rephrasing system and user prompts
+    Then the settings carry the answer rephrasing system and user prompts
     And the settings carry the preprocessing and postprocessing system prompts
     And the settings carry the working, answer and post-answer stage prompts
 
@@ -37,7 +36,6 @@ Feature: Application settings
   Scenario: the container binds the agent components
     Given configured LLM, tools, subagents, prompts and information settings
     When the dependency container is configured
-    Then the question rephraser is bound with the question rephrasing prompts
     And the answer rephraser is bound with the answer rephrasing prompts
     And the tools, the mcp settings, the information settings and the chat graph are bound
     And the chat graph is created with the system one settings and the mcp settings
@@ -50,9 +48,14 @@ Feature: Application settings
     And the postprocessing stage is bound with the postprocessing system prompt
     And the preprocessing and postprocessing stages carry the tools of the mcp servers assigned to them
     And the preprocessing and postprocessing stages carry the optional system one settings
-    And the working stage is bound with the working system prompt and its system one settings
     And the answer stage is bound with the answer system prompt and no tools
     And the post-answer stage is bound with the post-answer system prompt and its system one settings
+
+  Scenario: the container binds the merged working agent
+    Given configured LLM, tools, subagents, prompts and information settings
+    When the dependency container is configured
+    Then the mcp agent is created with the tools of the main agent and the working stage servers
+    And the mcp agent is created with the working system prompt as its system instructions
 
   Scenario: nested event loops are allowed for MCP tool loading
     When the assistant container module is imported

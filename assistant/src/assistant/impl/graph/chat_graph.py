@@ -31,9 +31,7 @@ class GraphNodeNames(StrEnum):
     """Enum for names of the nodes in the ChatGraph"""
 
     WORKING = "working"
-    REPHRASE_QUESTION = "rephrase_question"
     DETERMINE_LANGUAGE = "determine_language"
-    DECIDE = "decide"
     ANSWER = "answer"
     POST_ANSWER = "post_answer"
 
@@ -43,9 +41,7 @@ class ChatGraph:
 
     @inject.params(
         llm=BaseChatModel,
-        question_rephraser="question_rephraser",
         mcp_agent="mcp_agent",
-        working="working",
         answer="answer",
         post_answer="post_answer",
         information_settings=InformationSettings,
@@ -53,9 +49,7 @@ class ChatGraph:
     def __init__(
         self,
         llm: BaseChatModel,
-        question_rephraser: Runnable,
         mcp_agent: RunnableSequence,
-        working: Runnable,
         answer: Runnable,
         post_answer: Runnable,
         information_settings: InformationSettings,
@@ -63,10 +57,8 @@ class ChatGraph:
         mcp_settings: Optional[MCPSettings] = None,
     ):
         self._information_settings = information_settings
-        self._question_rephraser = question_rephraser
         self._llm = llm
         self._mcp_agent = mcp_agent
-        self._working = working
         self._answer = answer
         self._post_answer = post_answer
         self._system_one = system_one if system_one is not None and system_one.model else None
@@ -118,7 +110,7 @@ class ChatGraph:
                 question,
             )
             return NO_MCP_SERVERS_ANSWER
-        history = [f"{message[0]}: {message[1]}" for message in graph_input[0:-1]]
+        history = [{"role": role, "content": content} for role, content in graph_input[0:-1]]
 
         state = GraphState.create(
             history=history,
@@ -205,19 +197,21 @@ class ChatGraph:
     # nodes #
     #########
     async def _working_node(self, state: dict, config: Optional[RunnableConfig] = None) -> dict:
-        """The Working stage: take in the question and prepare it for the information-gathering nodes.
+        """The merged Working node: gather the information required for an answer.
 
-        The working stage runs on the question with its own system prompt and
-        its own tools (filtered by the SystemOne model when configured) and
-        returns the prepared question.
+        The deep agent is asked the user's question plus the entire chat
+        history — the node prepares the information and does the work (e.g.
+        scheduling a job, querying tools) in a single call. Its final message
+        becomes the prepared information handed to the Answer stage.
         """
-        working_question = await self._working.ainvoke(state, config)
-        logger.info(
-            'Working question "%s" to "%s"',
-            state["question"],
-            working_question,
-        )
-        return {"question": working_question}
+        messages = [
+            *state["history"],
+            {"role": "user", "content": state["question"]},
+        ]
+        answer = await self._mcp_agent.ainvoke({"messages": messages}, config)
+        answer = answer["messages"][-1].content
+        logger.info('Working node gathered information "%s"', answer)
+        return {"raw_answer": answer, "prepared_information": answer}
 
     async def _determine_language_node(self, state: dict, config: Optional[RunnableConfig] = None) -> dict:
         question = state.get("question") or ""
@@ -231,27 +225,6 @@ class ChatGraph:
             question_language,
         )
         return {"question_language": question_language}
-
-    async def _rephrase_question_node(self, state: dict, config: Optional[RunnableConfig] = None) -> dict:
-
-        rephrased_question = await self._question_rephraser.ainvoke(state, config)
-        logger.info(
-            'Rephrased question "%s" with history "%s" to %s',
-            state["question"],
-            state["history"],
-            rephrased_question,
-        )
-        return {"question": rephrased_question}
-
-    async def _decide_node(self, state: dict, config: Optional[RunnableConfig] = None) -> dict:
-        """Gather the information required for an answer.
-
-        The deep agent is asked the rephrased question; its answer becomes
-        the prepared information handed to the Answer stage.
-        """
-        answer = await self._mcp_agent.ainvoke({"messages": state["question"]}, config)
-        answer = answer["messages"][-1].content
-        return {"raw_answer": answer, "prepared_information": answer}
 
     async def _answer_node(self, state: dict, config: Optional[RunnableConfig] = None) -> dict:
         """The Answer stage: formulate the answer in the user-configured way.
@@ -280,19 +253,15 @@ class ChatGraph:
 
     def _add_nodes(self):
         self._state_graph.add_node(GraphNodeNames.WORKING, self._working_node)
-        self._state_graph.add_node(GraphNodeNames.REPHRASE_QUESTION, self._rephrase_question_node)
         self._state_graph.add_node(GraphNodeNames.DETERMINE_LANGUAGE, self._determine_language_node)
-        self._state_graph.add_node(GraphNodeNames.DECIDE, self._decide_node)
         self._state_graph.add_node(GraphNodeNames.ANSWER, self._answer_node)
         self._state_graph.add_node(GraphNodeNames.POST_ANSWER, self._post_answer_node)
 
     def _wire_graph(self):
         self._state_graph.add_edge(START, GraphNodeNames.WORKING)
         self._state_graph.add_edge(GraphNodeNames.WORKING, GraphNodeNames.DETERMINE_LANGUAGE)
-        self._state_graph.add_edge(GraphNodeNames.WORKING, GraphNodeNames.REPHRASE_QUESTION)
-        self._state_graph.add_edge(GraphNodeNames.REPHRASE_QUESTION, GraphNodeNames.DECIDE)
         self._state_graph.add_edge(
-            [GraphNodeNames.DETERMINE_LANGUAGE, GraphNodeNames.DECIDE],
+            [GraphNodeNames.DETERMINE_LANGUAGE, GraphNodeNames.WORKING],
             GraphNodeNames.ANSWER,
         )
         self._state_graph.add_edge(GraphNodeNames.ANSWER, GraphNodeNames.POST_ANSWER)

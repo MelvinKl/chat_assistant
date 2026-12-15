@@ -10,9 +10,6 @@ class PromptSettings(BaseSettings):
         extra="ignore",
     )
 
-    rephrase_question_system_prompt: str = Field(default="")
-    rephrase_question_user_prompt: str = Field(default="")
-
     rephrase_answer_system_prompt: str = Field(default="")
     rephrase_answer_user_prompt: str = Field(default="")
 
@@ -26,11 +23,14 @@ class PromptSettings(BaseSettings):
     )
 
     working_system_prompt: str = Field(
-        default="You are the working stage of a chat assistant. You receive the question a user asked. "
-        "Rewrite the question so that it is clear and self-contained, and answer with the rewritten question only."
+        default="You are the main answering agent of a chat assistant. You receive the user's question "
+        "and the entire chat history. Gather the information required to answer the question — use the "
+        "available MCP tools and subagents for that — and return it as your final message. If the user "
+        "asks for a delayed or recurring task, use the job-scheduler tools to create the job, then "
+        "return one short sentence confirming the outcome."
     )
     answer_system_prompt: str = Field(
-        default="You are the answer stage of a chat assistant. Take the information prepared by the working stage and "
+        default="You are the answer stage of a chat assistant. Take the information prepared by the working node and "
         "formulate the answer in the way configured by the user. Answer in the following language: {question_language}"
     )
     answer_user_prompt: str = Field(

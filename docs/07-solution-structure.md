@@ -7,10 +7,10 @@ The repository as a set of building blocks:
 | Block (path) | Role |
 |---|---|
 | `assistant/src/assistant/main.py` | The FastAPI application (`title="Chat assistant API"`, `version="2.3.0"`): mounts the chat, models, assist and health routers, then calls `configure()` |
-| `assistant/src/assistant/assistant_container.py` | The dependency container (`inject`): the composition root — LLM, rephrasers, MCP tool groups, settings, chat graph, deep agent, the three question answering stages (working, answer, post-answer); patches `nest_asyncio` at import |
+| `assistant/src/assistant/assistant_container.py` | The dependency container (`inject`): the composition root — LLM, the answer rephraser, MCP tool groups, settings, chat graph, deep agent, the answer and post-answer stages; patches `nest_asyncio` at import |
 | `assistant/src/assistant/apis/` | The HTTP layer: routers plus the base registries (`chat_api_base`, `models_api_base`, `assistant_api_base`) |
 | `assistant/src/assistant/impl/apis/`, `impl/endpoints/` | The registered implementations (`ChatApi`, `ModelsApi`) and the generated endpoint stubs (`default_assist_endpoint`, `default_get_description_endpoint`) |
-| `assistant/src/assistant/impl/graph/` | The chat processing graph (`chat_graph.py`: `ChatGraph`, `GraphNodeNames` — the working, answer and post-answer stages with the information-gathering decide node wired between them; a configured SystemOne model is consulted at invocation for the goal-reachability determination) and its typed state (`graph_state.py`: `GraphState`, including `prepared_information`) |
+| `assistant/src/assistant/impl/graph/` | The chat processing graph (`chat_graph.py`: `ChatGraph`, `GraphNodeNames` — the merged working node (the `mcp_agent` deep agent, invoked with the entire chat history plus the question), then the answer and post-answer stages; a configured SystemOne model is consulted at invocation for the goal-reachability determination) and its typed state (`graph_state.py`: `GraphState`, including `prepared_information`) |
 | `assistant/src/assistant/impl/rephraser/` | The `Rephraser` runnable (system + user prompt template over a state dict, sync/async invocation) |
 | `assistant/src/assistant/impl/stages/` | The question answering stages (`stage.py`: `Stage` — a runnable LLM call carrying the stage's own system prompt, the tools of the MCP servers available to the stage — filtered by the SystemOne model when it is configured — and an optional SystemOne model) |
 | `assistant/src/assistant/impl/mcp_sampling.py` | The MCP sampling support (`_extract_text`, `_convert_mcp_messages`, `create_sampling_callback`) |
@@ -22,7 +22,7 @@ The repository as a set of building blocks:
 | `infrastructure/local/` | `create_local_env.sh` + `k3d-cluster-config.yaml`: the local k3d cluster with registry and nginx ingress |
 | `.github/workflows/` | `test-and-lint.yml` (PR gate), `docker-image.yml` (release images), `code-weaver.yml` (the factory) |
 | `Tiltfile`, `Makefile`, `.devcontainer/`, `.vscode/` | The local development environment: live-reload builds, port forwards, debug attach, format/lint/test targets |
-| `requirements/` | The Gherkin oracle: 14 feature files, 131 scenarios |
+| `requirements/` | The Gherkin oracle: 14 feature files, 133 scenarios |
 | `docs/` | This arc42 documentation |
 | `LICENSE` | Apache License 2.0 |
 
@@ -33,7 +33,7 @@ The repository as a set of building blocks:
 | OpenAI-compatible HTTP surface | `apis/chat_api.py`, `apis/models_api.py` (routers) delegating to `impl/apis/` (implementations) via the base registries |
 | Modular assist endpoint | `apis/assistant_api.py` delegating to `BaseAssistantApi.subclasses[0]` |
 | LLM creation | `assistant_container._di_config` from `OpenAISetttings` |
-| Question/answer rephrasing | `impl/rephraser/rephraser.py`, bound as `question_rephraser` / `answer_rephraser` |
+| Answer rephrasing | `impl/rephraser/rephraser.py`, bound as `answer_rephraser` |
 | Question answering stages | `impl/stages/stage.py`, bound as `working` and `post_answer` — and `answer`, a tool-less stage — (own system prompt, own MCP server selection — the stage's available MCP servers, filtered by the SystemOne model when it is configured —, optional SystemOne model) |
 | Chat processing | `impl/graph/chat_graph.py` (the working, answer and post-answer nodes, edges, `ainvoke` — including the goal-reachability determination the configured SystemOne model runs at invocation —, image export), `impl/graph/graph_state.py` |
 | MCP tool loading | `assistant_container._get_mcp_tools` (one `MultiServerMCPClient` per server) |
@@ -67,7 +67,7 @@ support, `extra="ignore"`):
 | Family | Prefix / source | Fields |
 |---|---|---|
 | `OpenAISetttings` | `SETTINGS_OPENAI_*` | `model`, `base_url`, `api_key` |
-| `PromptSettings` | `SETTINGS_PROMPTS_*` | the prompt settings (the four rephrasing prompts `rephrase_question_system_prompt`, `rephrase_question_user_prompt`, `rephrase_answer_system_prompt`, `rephrase_answer_user_prompt`, `preprocessing_system_prompt` and `postprocessing_system_prompt` for the legacy stages, plus `working_system_prompt`, `answer_system_prompt`, `answer_user_prompt` and `post_answer_system_prompt` for the three question answering stages) |
+| `PromptSettings` | `SETTINGS_PROMPTS_*` | the prompt settings (the answer rephrasing prompts `rephrase_answer_system_prompt` and `rephrase_answer_user_prompt`, `preprocessing_system_prompt` and `postprocessing_system_prompt` for the legacy stages, plus `working_system_prompt` (the merged agent), `answer_system_prompt`, `answer_user_prompt` and `post_answer_system_prompt` for the stages) |
 | `InformationSettings` | `SETTINGS_ADDITIONAL_*` | `information` |
 | `APISetttings` | `SETTINGS_API_*` | `name`, `description` |
 | `MCPSettings` | file `/config/mcp/SETTINGS_MCP_SERVERS` (override: `MCP_SETTINGS_PATH`) | `servers`: `name`, `transport`, `url`, `command`, `args`, `env`, `agent`, `headers` |
@@ -128,24 +128,18 @@ post-answer stages (the working and post-answer stages with their system
 prompts from the prompt settings, the tools of the servers assigned to them,
 the loaded tools of those servers keyed per server and the `SystemOneSettings`
 model; the answer stage with its system and user prompts and no tools),
-and binds both rephrasers, the three stages (`working`, `answer`,
-`post_answer`), the tool
+and binds the answer and post-answer stages, the tool
 group, the `MCPSettings` and `InformationSettings` objects, the `ChatGraph`
 constructor (handed the `SystemOneSettings` model and the `MCPSettings`)
 and the `mcp_agent`.
 
 The chat graph (`chat_graph.py`) is a compiled `StateGraph(GraphState)` with
-six nodes — `working`, `rephrase_question`, `determine_language`,
-`decide`, `answer`, `post_answer` — wired `START → working →
-determine_language ∥ rephrase_question → decide → answer →
-post_answer → END` (the working node fans out to the two parallel
-branches; both predecessors converge into `answer`, which feeds the
-post-answer node). The working stage runs an LLM call on the
-question and the decide node gathers the prepared information (raw answer +
-context); the answer stage runs an LLM call on the prepared information and
-produces the final `processed_answer` (no tools); the post-answer stage runs
-on the prepared information and the formulated answer to do post-processing —
-the formulated answer is returned unchanged. `ainvoke` maps the
+four nodes — `working`, `determine_language`, `answer`, `post_answer` — wired `START → working →
+determine_language ∥ answer → post_answer → END` (the working node is the merged deep agent — the
+`working` and `decide` phases merged into one — invoked with the entire chat history plus the question; it fans out to
+`determine_language` and `answer`, `answer` feeds the post-answer node). The answer stage runs an LLM call on the prepared
+information and produces the final `processed_answer` (no tools); the post-answer stage runs on the prepared information and
+the formulated answer to do post-processing — the formulated answer is returned unchanged. `ainvoke` maps the
 incoming message list onto the state
 (the last message is the question, the earlier ones become `role: content`
 history entries, the additional information comes from the information
@@ -196,7 +190,7 @@ the guard, `test_scenario_coverage.py`, introduces the convention and makes
 it machine-checkable:
 
 * **Extraction** — every `Scenario:` title of every
-  `requirements/*.feature` file is collected (14 files, 131 scenarios).
+  `requirements/*.feature` file is collected (14 files, 133 scenarios).
 * **Reference scan** — every test function's docstring is scanned for
   citations in the two accepted machine forms:
   `Implements "<scenario title>" (requirements/<name>.feature)` and the

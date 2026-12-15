@@ -33,21 +33,10 @@ Feature: Question and answer rephrasing
     When the rephraser is invoked with a state that lacks the variable
     Then the invocation raises a key error naming the missing variable
 
-  Scenario: the question rephraser uses the question rephrasing prompts
-    Given prompt settings with question rephrasing system and user prompts
-    When the dependency container is configured
-    Then the bound question rephraser uses the configured system and user prompts
-
   Scenario: the answer rephraser uses the answer rephrasing prompts
     Given prompt settings with answer rephrasing system and user prompts
     When the dependency container is configured
     Then the bound answer rephraser uses the configured system and user prompts
-
-  Scenario: the default question rephrasing prompts cover the graph state
-    Given the chart default question rephrasing prompts
-    When the user prompt template is read
-    Then it references the question, history and additional info placeholders
-    And the system prompt instructs to rephrase the question with the relevant information from the history
 
   Scenario: the default answer rephrasing prompts rephrase in the question language
     Given the chart default answer rephrasing prompts

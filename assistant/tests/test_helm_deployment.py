@@ -594,7 +594,7 @@ def test_prompt_settings_rendered_as_environment_variables():
     (requirements/helm-deployment.feature)
 
     Given the assistant.settings.prompt and additionalInformation values,
-    rendering the chart puts the prompt values (the four rephrasing prompts
+    rendering the chart puts the prompt values (the answer rephrasing prompts
     plus the preprocessing, postprocessing, working, answer (system and user
     prompts) and post-answer system prompts) and the additional information
     into the ``assistant-cm`` config map as environment variable entries,
@@ -606,8 +606,6 @@ def test_prompt_settings_rendered_as_environment_variables():
     data = config_map["data"]
     assert data["SETTINGS_ADDITIONAL_INFORMATION"].rstrip("\n") == settings["additionalInformation"].rstrip("\n")
     for key in (
-        "SETTINGS_PROMPTS_REPHRASE_QUESTION_SYSTEM_PROMPT",
-        "SETTINGS_PROMPTS_REPHRASE_QUESTION_USER_PROMPT",
         "SETTINGS_PROMPTS_REPHRASE_ANSWER_SYSTEM_PROMPT",
         "SETTINGS_PROMPTS_REPHRASE_ANSWER_USER_PROMPT",
         "SETTINGS_PROMPTS_PREPROCESSING_SYSTEM_PROMPT",

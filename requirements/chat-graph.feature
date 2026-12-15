@@ -1,35 +1,28 @@
 @chat-graph
 Feature: Chat processing graph
 
-  Scenario: the graph contains the six processing nodes
+  Scenario: the graph contains the four processing nodes
     Given a chat graph
     When the node names are read
     Then the node names are
       | node               | value                 |
       | working            | working              |
       | determine language | determine_language   |
-      | rephrase question  | rephrase_question    |
-      | decide             | decide               |
       | answer             | answer               |
       | post answer        | post_answer          |
 
-  Scenario: the graph starts with the preprocessing step
+  Scenario: the graph starts with the working node
     Given a chat graph
     When the graph wiring is read
     Then the start node connects to the working node
     And the working node connects to the determine language node
-    And the working node connects to the rephrase question node
+    And the working node connects to the answer node
 
-  Scenario: the question rephrasing feeds the decision
-    Given a chat graph
-    When the graph wiring is read
-    Then the rephrase question node connects to the decide node
-
-  Scenario: language detection and decision converge into the answer rephrasing
+  Scenario: language detection and the working node converge into the answer node
     Given a chat graph
     When the graph wiring is read
     Then the determine language node connects to the answer node
-    And the decide node connects to the answer node
+    And the working node connects to the answer node
     And the answer node connects to the post answer node
     And the post answer node connects to the end node
 
@@ -46,7 +39,7 @@ Feature: Chat processing graph
   Scenario: earlier messages become history entries
     Given a chat graph
     When the graph is invoked with messages before the final question
-    Then each earlier message becomes a history entry formatted as the role followed by a colon and the content
+    Then each earlier message becomes a history entry holding the role and the content of the message
 
   Scenario: the initial state carries the additional information
     Given information settings with the additional information "extra context"
@@ -65,10 +58,10 @@ Feature: Chat processing graph
     When the determine language node runs on the state
     Then the state question language is set to the detected language of the question
 
-  Scenario: the decide node asks the MCP agent the rephrased question
+  Scenario: the working node asks the MCP agent the question with the entire chat history
     Given a chat graph
-    When the decide node runs on a state with the rephrased question
-    Then the MCP agent is invoked with the rephrased question as its messages
+    When the working node runs on a state with the question and the history
+    Then the MCP agent is invoked with the history messages followed by the question as its messages
     And the raw answer is the content of the last agent message
     And the prepared information is the raw answer
 

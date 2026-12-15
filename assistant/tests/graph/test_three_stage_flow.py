@@ -1,7 +1,7 @@
 # test_three_stage_flow.py
-"""Tests for the three-stage Working / Answer / Post-answer flow.
+"""Tests for the merged Working node plus the Answer / Post-answer stages.
 
-The tests in this module cite the three-stage scenarios of
+The tests in this module cite the working-node scenarios of
 requirements/stages.feature in their docstrings; the scenario-coverage
 guard reads those citations. The stages are driven in the graph's wiring
 order and the state is threaded through as the compiled graph would, so
@@ -23,44 +23,35 @@ def three_stage_graph():
     """A ChatGraph instance with mocked stage runnables (nodes driven directly)."""
     info = MagicMock(spec=["information"])
     info.information = "extra context"
-    fake_working = AsyncMock(name="working")
     fake_answer = AsyncMock(name="answer")
     fake_post_answer = AsyncMock(name="post_answer")
     fake_mcp_agent = AsyncMock(name="mcp_agent")
-    fake_question_rephraser = AsyncMock(name="question_rephraser")
-    fake_llm = MagicMock(name="BaseChatModel")
     graph = ChatGraph.__new__(ChatGraph)
     graph._information_settings = info
-    graph._question_rephraser = fake_question_rephraser
-    graph._llm = fake_llm
+    graph._llm = MagicMock(name="BaseChatModel")
     graph._mcp_agent = fake_mcp_agent
-    graph._working = fake_working
     graph._answer = fake_answer
     graph._post_answer = fake_post_answer
     graph._system_one = None
     graph._mcp_settings = None
-    return graph, fake_working, fake_answer, fake_post_answer, fake_mcp_agent, fake_question_rephraser
+    return graph, fake_answer, fake_post_answer, fake_mcp_agent
 
 
 def _graph_fixture_like():
     info = MagicMock(spec=["information"])
     info.information = "extra context"
-    fake_working = AsyncMock(name="working")
     fake_answer = AsyncMock(name="answer")
     fake_post_answer = AsyncMock(name="post_answer")
     fake_mcp_agent = AsyncMock(name="mcp_agent")
-    fake_question_rephraser = AsyncMock(name="question_rephraser")
     graph = ChatGraph.__new__(ChatGraph)
     graph._information_settings = info
-    graph._question_rephraser = fake_question_rephraser
     graph._llm = MagicMock(name="BaseChatModel")
     graph._mcp_agent = fake_mcp_agent
-    graph._working = fake_working
     graph._answer = fake_answer
     graph._post_answer = fake_post_answer
     graph._system_one = None
     graph._mcp_settings = None
-    return graph, fake_working, fake_answer, fake_post_answer, fake_mcp_agent, fake_question_rephraser
+    return graph, fake_answer, fake_post_answer, fake_mcp_agent
 
 
 def initial_state():
@@ -76,20 +67,20 @@ def initial_state():
 
 
 @pytest.mark.asyncio
-async def test_prepared_information_flows_from_working_stage_to_answer(three_stage_graph):
-    """The prepared information gathered downstream of the Working stage is what
-    the Answer stage consumes."""
-    graph, fake_working, fake_answer, fake_post_answer, fake_mcp_agent, fake_question_rephraser = three_stage_graph
-    fake_working.ainvoke.return_value = "the working question"
-    fake_question_rephraser.ainvoke.return_value = "the rephrased question"
+async def test_prepared_information_flows_from_working_node_to_answer(three_stage_graph):
+    """Implements "the working node gathers the information required for an answer"
+    (requirements/stages.feature)
+
+    The prepared information gathered by the merged Working node is what the
+    Answer stage consumes.
+    """
+    graph, fake_answer, fake_post_answer, fake_mcp_agent = three_stage_graph
     fake_mcp_agent.ainvoke.return_value = {"messages": [MagicMock(content="the gathered context")]}
     fake_answer.ainvoke.return_value = "the formulated answer"
 
     state = initial_state()
     state.update(await graph._working_node(state))
     state.update(await graph._determine_language_node(state))
-    state.update(await graph._rephrase_question_node(state))
-    state.update(await graph._decide_node(state))
     state.update(await graph._answer_node(state))
 
     assert state["prepared_information"] == "the gathered context"
@@ -100,44 +91,32 @@ async def test_prepared_information_flows_from_working_stage_to_answer(three_sta
 
 
 @pytest.mark.asyncio
-async def test_working_stage_uses_its_tools_and_hands_prepared_information_to_the_answer_stage():
-    """Implements "the working stage takes the question and prepares the information required for an answer"
+async def test_working_node_uses_the_agent_with_its_tools_and_hands_prepared_information_to_the_answer_stage():
+    """Implements "the working node gathers the information required for an answer"
     (requirements/stages.feature)
 
-    Given a chat graph with an explicit working stage, when the working stage
-    runs on the question, the working stage uses its tools to prepare the
-    information required for an answer, and the prepared information is handed
-    to the answer stage.
+    Given a chat graph with a merged working node, when the working node runs
+    on the question with the entire chat history, the working node's agent
+    gathers the information required for an answer and the prepared
+    information is handed to the answer stage.
     """
-    llm = BindableFakeChatModel(answer="the working question")
-    stage = Stage(
-        llm=llm,
-        system_prompt="the working system prompt",
-        user_prompt="The question is: {question}",
-        tools=[make_tool("the first working tool"), make_tool("the second working tool")],
-    )
-
-    # The working stage is created with its own tools: the stage LLM is bound
-    # to them, so the stage uses them to prepare the information.
-    created = stage.create_llm()
-    assert created.bound is llm
-    assert [entry["function"]["name"] for entry in created.kwargs["tools"]] == [
-        "the first working tool",
-        "the second working tool",
-    ]
-
-    # The working stage runs on the question.
-    stage_output = await stage.ainvoke({"question": "What is the meaning of life?"})
-    assert stage_output == "the working question"
-
-    # The prepared information is handed to the answer stage through the state:
-    # the decide node's gathered context becomes the prepared information the
-    # answer stage consumes.
-    graph, fake_working, fake_answer, fake_post_answer, fake_mcp_agent, fake_question_rephraser = _graph_fixture_like()
-    state = initial_state()
+    # The merged working node invokes the agent with the history messages plus
+    # the question as the last message.
+    graph, fake_answer, fake_post_answer, fake_mcp_agent = _graph_fixture_like()
     fake_mcp_agent.ainvoke.return_value = {"messages": [MagicMock(content="the gathered context")]}
-    state["question"] = stage_output
-    state.update(await graph._decide_node(state))
+    state = initial_state()
+    state["history"] = [
+        {"role": "user", "content": "earlier question"},
+        {"role": "assistant", "content": "earlier answer"},
+    ]
+    state.update(await graph._working_node(state))
+
+    messages = fake_mcp_agent.ainvoke.call_args[0][0]["messages"]
+    assert messages == [
+        {"role": "user", "content": "earlier question"},
+        {"role": "assistant", "content": "earlier answer"},
+        {"role": "user", "content": "What is the meaning of life?"},
+    ]
     assert state["prepared_information"] == "the gathered context"
     state.update(await graph._answer_node(state))
     assert fake_answer.ainvoke.call_args[0][0]["prepared_information"] == "the gathered context"
@@ -170,7 +149,7 @@ async def test_answer_stage_runs_with_no_tools_and_formulates_the_answer_in_the_
 
     # The graph hands the answer stage the prepared information and returns
     # the formulated answer to the user.
-    graph, fake_working, fake_answer, fake_post_answer, fake_mcp_agent, fake_question_rephraser = three_stage_graph
+    graph, fake_answer, fake_post_answer, fake_mcp_agent = three_stage_graph
     fake_answer.ainvoke.return_value = "the configured-way answer"
     state = initial_state()
     state["prepared_information"] = "the gathered context"
@@ -188,17 +167,13 @@ async def test_post_answer_receives_prepared_information_and_formulated_answer(t
     been returned to the user, the post-answer stage runs and receives the
     prepared information and the formulated answer.
     """
-    graph, fake_working, fake_answer, fake_post_answer, fake_mcp_agent, fake_question_rephraser = three_stage_graph
-    fake_working.ainvoke.return_value = "the working question"
-    fake_question_rephraser.ainvoke.return_value = "the rephrased question"
+    graph, fake_answer, fake_post_answer, fake_mcp_agent = three_stage_graph
     fake_mcp_agent.ainvoke.return_value = {"messages": [MagicMock(content="the gathered context")]}
     fake_answer.ainvoke.return_value = "the formulated answer"
     fake_post_answer.ainvoke.return_value = "the post-processed output"
 
     state = initial_state()
     state.update(await graph._working_node(state))
-    state.update(await graph._rephrase_question_node(state))
-    state.update(await graph._decide_node(state))
     state.update(await graph._answer_node(state))
     # The answer is returned to the user at this point; the post-answer stage
     # runs afterwards.
@@ -243,7 +218,7 @@ async def test_post_answer_stage_uses_its_own_tools():
 @pytest.mark.asyncio
 async def test_post_answer_node_does_not_change_the_returned_answer(three_stage_graph):
     """The Post-answer stage must not alter the answer the user receives."""
-    graph, fake_working, fake_answer, fake_post_answer, fake_mcp_agent, fake_question_rephraser = three_stage_graph
+    graph, fake_answer, fake_post_answer, fake_mcp_agent = three_stage_graph
     fake_post_answer.ainvoke.return_value = "the post-processed output"
     state = {"prepared_information": "the gathered context", "processed_answer": "the formulated answer"}
 
