@@ -17,8 +17,9 @@ import inject
 import pytest
 import yaml
 from langchain_core.language_models.chat_models import BaseChatModel
-from langgraph.graph.state import CompiledStateGraph
+from langchain_core.tools import StructuredTool
 
+from assistant.impl.agents.working_agent import WorkingAgent
 from assistant.impl.graph.chat_graph import ChatGraph
 from assistant.impl.settings.information_settings import InformationSettings
 from assistant.impl.settings.mcp_server_settings import MCPSettings
@@ -79,88 +80,119 @@ def configured_container():
         configure()
 
 
-@pytest.fixture
-def deep_agent_config(tmp_path):
+def fake_tool(name: str) -> StructuredTool:
+    """A real (a throwaway BaseTool) tool, so tools pass the container's type checks."""
+
+    def run():
+        """A throwaway tool."""
+        return "the tool result"
+
+    return StructuredTool.from_function(func=run, name=name, description=f"the {name} tool")
+
+
+def working_agent_config(tmp_path, servers, subagents=None, env_extra=None):
     """Configure the container with an MCP server config and a subagents config.
 
-    The MCP config carries one server without an agent assignment (whose
-    tools go to the main agent) and one server with the agent ``weather``
-    (whose tools go to the subagent ``weather``); the subagents config
-    carries the subagents ``weather`` and ``ghost``, the latter matching no
-    server agent. The mcp client connections and the deep agent creation
-    are mocked, and the original environment and container configuration are
-    restored afterwards, so the injector holds the same bindings the test
-    session started with.
+    Returns the configured injector after the container ran, with the original
+    environment and the original container configuration restored afterwards.
+    ``servers`` and ``subagents`` are the lists of the two JSON configs; the
+    MCP client connections are mocked, every server loads one throwaway
+    tool, and ``env_extra`` carries additional environment entries.
     """
     mcp_config = tmp_path / "mcp_settings.json"
-    mcp_config.write_text(
-        json.dumps(
-            {
-                "servers": [
-                    {"name": "main-server", "command": "main-command", "transport": "stdio"},
-                    {
-                        "name": "weather-server",
-                        "command": "weather-command",
-                        "transport": "stdio",
-                        "agent": "weather",
-                    },
-                ]
-            }
-        )
-    )
+    mcp_config.write_text(json.dumps({"servers": servers}))
     subagents_config = tmp_path / "subagents.json"
-    subagents_config.write_text(
-        json.dumps(
-            {
-                "subagents": [
-                    {
-                        "name": "weather",
-                        "description": "the weather subagent description",
-                        "system_prompt": "the weather subagent system prompt",
-                    },
-                    {
-                        "name": "ghost",
-                        "description": "the ghost subagent description",
-                        "system_prompt": "the ghost subagent system prompt",
-                    },
-                ]
-            }
-        )
-    )
+    subagents_config.write_text(json.dumps({"subagents": subagents or []}))
 
     env = dict(ENV)
     env["MCP_SETTINGS_PATH"] = str(mcp_config)
     env["SUBAGENT_SETTINGS_PATH"] = str(subagents_config)
+    if env_extra:
+        env.update(env_extra)
     old_env = os.environ.copy()
     for name in ENV:
         os.environ.pop(name, None)
     os.environ.update(env)
-    main_tool = MagicMock()
-    weather_tool = MagicMock()
+
+    from assistant.assistant_container import configure
 
     def client_side_effect(server_dict):
         client = MagicMock()
         name = next(iter(server_dict))
-        client.get_tools = AsyncMock(return_value=[main_tool] if name == "main-server" else [weather_tool])
+        client.get_tools = AsyncMock(return_value=[fake_tool(f"tool-of-{name}")])
         return client
 
-    from assistant.assistant_container import configure
-
-    try:
-        with (
-            patch("assistant.assistant_container.MultiServerMCPClient", side_effect=client_side_effect),
-            patch("assistant.assistant_container.create_deep_agent") as mock_create_deep_agent,
-        ):
-            configure()
-            yield {
-                "create_deep_agent": mock_create_deep_agent,
-                "main_tool": main_tool,
-                "weather_tool": weather_tool,
-            }
-    finally:
-        os.environ.clear()
-        os.environ.update(old_env)
+    with (patch("assistant.assistant_container.MultiServerMCPClient", side_effect=client_side_effect),):
         configure()
+        yield inject.get_injector_or_die()
+
+    os.environ.clear()
+    os.environ.update(old_env)
+    configure()
+
+
+def tool_names(tools) -> list:
+    """The names of the tools a working agent or stage carries."""
+    return [getattr(tool, "name", str(tool)) for tool in tools]
+
+
+@pytest.fixture
+def deep_agent_config(tmp_path):
+    """Configure the container with an MCP server config and a subagents
+    config, the MCP tools loaded, and yield the injector.
+
+    The MCP config carries one server without an agent assignment (whose
+    tools go to the working agent) and one server with the agent ``weather``
+    (whose tools go to the subagent ``weather``); the subagents config
+    carries the subagents ``weather`` and ``ghost``, the latter matching no
+    server agent. The MCP client connections are mocked, and the original
+    environment and container configuration are restored afterwards.
+    """
+    yield from working_agent_config(
+        tmp_path,
+        servers=[
+            {"name": "main-server", "command": "main-command", "transport": "stdio"},
+            {"name": "weather-server", "command": "weather-command", "transport": "stdio", "agent": "weather"},
+        ],
+        subagents=[
+            {
+                "name": "weather",
+                "description": "the weather subagent description",
+                "system_prompt": "the weather subagent system prompt",
+            },
+            {
+                "name": "ghost",
+                "description": "the ghost subagent description",
+                "system_prompt": "the ghost subagent system prompt",
+            },
+        ],
+    )
+
+
+@pytest.fixture
+def stage_servers_config(tmp_path):
+    """Configure the container with servers assigned to the working and
+    post-answer stages, so the stages receive the tools of the servers that
+    name them."""
+    yield from working_agent_config(
+        tmp_path,
+        servers=[
+            {
+                "name": "working-server",
+                "command": "working-command",
+                "transport": "stdio",
+                "agent": "working",
+            },
+            {
+                "name": "post-answer-server",
+                "command": "post-answer-command",
+                "transport": "stdio",
+                "agent": "post_answer",
+            },
+        ],
+        subagents=None,
+        env_extra={"SUBAGENT_SETTINGS_PATH": "/tmp/non_existent_subagent_config.json"},  # noqa: S108
+    )
 
 
 def chart_prompt_settings() -> dict:
@@ -210,7 +242,7 @@ def test_container_binds_agent_components(configured_container):
     Configuring the dependency container binds the agent components: the
     answer rephraser is bound with the answer rephrasing prompts, the tools,
     the MCP settings, the information settings and the chat graph are bound,
-    and the MCP agent is bound as the deep agent of the container's LLM.
+    and the MCP agent is bound as the working agent of the container's LLM.
     """
     injector = inject.get_injector_or_die()
 
@@ -232,19 +264,15 @@ def test_container_binds_agent_components(configured_container):
     assert injector.get_instance(InformationSettings).information == ENV["SETTINGS_ADDITIONAL_INFORMATION"]
     assert isinstance(injector.get_instance(ChatGraph), ChatGraph)
 
-    # The MCP agent is bound as the deep agent of the container's LLM.
+    # The MCP agent is bound as the working agent of the container's LLM.
     llm = injector.get_instance(BaseChatModel)
     assert llm.model == ENV["SETTINGS_OPENAI_MODEL"]
     mcp_agent = injector.get_instance("mcp_agent")
-    assert isinstance(mcp_agent, CompiledStateGraph)
-    assert mcp_agent.config["metadata"]["ls_integration"] == "deepagents"
-    # The deep agent's model node is built from the container's LLM.
-    model_node = mcp_agent.nodes["model"]
-    bound_closures = []
-    for attribute in ("func", "afunc"):
-        bound = getattr(model_node.bound, attribute, None)
-        bound_closures.extend((cell.cell_contents for cell in bound.__closure__) if bound else [])
-    assert llm in bound_closures
+    assert isinstance(mcp_agent, WorkingAgent)
+    # The working agent runs on the container's LLM.
+    assert mcp_agent._llm is llm
+    # The working system prompt is its system prompt.
+    assert mcp_agent._system_prompt == ENV["SETTINGS_PROMPTS_WORKING_SYSTEM_PROMPT"]
 
 
 def test_container_binds_preprocessing_and_postprocessing_stages(configured_container):
@@ -298,55 +326,60 @@ def test_container_import_allows_nested_event_loops():
     assert asyncio.run(outer()) == 42
 
 
-def test_deep_agent_created_with_main_agent_tools_and_subagents(deep_agent_config):
-    """Implements "the deep agent is created with the main agent tools and the subagents"
+def test_working_agent_created_with_the_llm_and_the_main_agent_tools(deep_agent_config):
+    """Implements "the working agent is created with the main agent tools and the subagent tools"
     (requirements/subagents.feature)
 
-    When the dependency container is configured with the LLM, main agent
-    tools and configured subagents, a deep agent is created with the LLM,
-    the main agent receives the tools of the server without an agent
-    assignment, and each configured subagent is passed to the deep agent.
+    When the dependency container is configured with the LLM, the MCP server
+    tools and the subagents, a working agent is created: its LLM is the
+    container's LLM, the tools of the server without an agent assignment
+    reach the working agent, and every configured subagent becomes a tool
+    of the working agent.
     """
-    call = deep_agent_config["create_deep_agent"].call_args
-    assert call is not None
+    injector = inject.get_injector_or_die()
+    mcp_agent = injector.get_instance("mcp_agent")
+    llm = injector.get_instance(BaseChatModel)
 
-    # The deep agent is created with the LLM the container configured.
-    llm = inject.get_injector_or_die().get_instance(BaseChatModel)
-    assert call.kwargs["model"] is llm
+    # The working agent runs on the container's LLM.
+    assert mcp_agent._llm is llm
 
-    # The main agent receives the tools without an agent assignment.
-    assert call.kwargs["tools"] == [deep_agent_config["main_tool"]]
+    # The tools of the server without an agent assignment reach the working
+    # agent, named after the tool the mocked server loaded.
+    working_tool_names = tool_names(mcp_agent._tools)
+    assert "tool-of-main-server" in working_tool_names
 
-    # Each configured subagent is passed to the deep agent.
-    subagents = call.kwargs["subagents"]
-    assert [subagent["name"] for subagent in subagents] == ["weather", "ghost"]
-    for subagent in subagents:
-        assert set(subagent) == {"name", "description", "system_prompt", "tools"}
+    # Every configured subagent becomes a tool of the working agent.
+    subagent_names = [name for name in working_tool_names if name in ("weather", "ghost")]
+    assert set(subagent_names) == {"weather", "ghost"}
+
+    # The terminal tools of the working node are working-agent tools too.
+    assert "ask_user" in working_tool_names
+    assert "formulate_answer" in working_tool_names
 
 
-def test_subagent_receives_tools_of_assigned_servers(deep_agent_config):
-    """Implements "a subagent receives the tools of its assigned servers"
+def test_subagent_tool_receives_the_tools_of_its_assigned_servers(deep_agent_config):
+    """Implements "a subagent tool receives the tools of its assigned servers"
     (requirements/subagents.feature)
 
     Given a subagent named weather and an mcp server with the agent
-    weather, when the tools of the servers are loaded, the subagent
+    weather, when the tools of the servers are loaded, the subagent tool
     weather receives the tools of the server.
     """
-    subagents = deep_agent_config["create_deep_agent"].call_args.kwargs["subagents"]
-    weather = next(subagent for subagent in subagents if subagent["name"] == "weather")
-    assert weather["tools"] == [deep_agent_config["weather_tool"]]
+    mcp_agent = inject.get_injector_or_die().get_instance("mcp_agent")
+    weather_tool = next(tool for tool in mcp_agent._tools if getattr(tool, "name", None) == "weather")
+    assert weather_tool.subagent_tools == [inject.get_injector_or_die().get_instance("tools")["weather"][0]]
 
 
-def test_subagent_without_assigned_servers_receives_no_tools(deep_agent_config):
+def test_subagent_tool_without_assigned_servers_receives_no_tools(deep_agent_config):
     """Implements "a subagent without assigned servers receives no tools"
     (requirements/subagents.feature)
 
     Given a subagent whose name matches no mcp server agent, when the tools
-    of the servers are loaded, the subagent receives an empty tool list.
+    of the servers are loaded, the subagent tool receives an empty tool list.
     """
-    subagents = deep_agent_config["create_deep_agent"].call_args.kwargs["subagents"]
-    ghost = next(subagent for subagent in subagents if subagent["name"] == "ghost")
-    assert ghost["tools"] == []
+    mcp_agent = inject.get_injector_or_die().get_instance("mcp_agent")
+    ghost_tool = next(tool for tool in mcp_agent._tools if getattr(tool, "name", None) == "ghost")
+    assert ghost_tool.subagent_tools == []
 
 
 def test_container_binds_answer_and_post_answer_stages(configured_container):
@@ -382,87 +415,25 @@ def test_answer_stage_runs_without_tools(configured_container):
     assert answer._tools == []
 
 
-@pytest.fixture
-def stage_servers_config(tmp_path):
-    """Configure the container with servers assigned to the working and
-    post-answer stages, so the stages receive the tools of the servers that
-    name them."""
-    mcp_config = tmp_path / "mcp_settings.json"
-    mcp_config.write_text(
-        json.dumps(
-            {
-                "servers": [
-                    {
-                        "name": "working-server",
-                        "command": "working-command",
-                        "transport": "stdio",
-                        "agent": "working",
-                    },
-                    {
-                        "name": "post-answer-server",
-                        "command": "post-answer-command",
-                        "transport": "stdio",
-                        "agent": "post_answer",
-                    },
-                ]
-            }
-        )
-    )
-
-    env = dict(ENV)
-    env["MCP_SETTINGS_PATH"] = str(mcp_config)
-    env["SUBAGENT_SETTINGS_PATH"] = "/tmp/non_existent_subagent_config.json"  # noqa: S108
-    old_env = os.environ.copy()
-    for name in ENV:
-        os.environ.pop(name, None)
-    os.environ.update(env)
-    working_tool = MagicMock()
-    post_answer_tool = MagicMock()
-
-    def client_side_effect(server_dict):
-        client = MagicMock()
-        name = next(iter(server_dict))
-        client.get_tools = AsyncMock(return_value=[working_tool] if name == "working-server" else [post_answer_tool])
-        return client
-
-    from assistant.assistant_container import configure
-
-    try:
-        with (
-            patch("assistant.assistant_container.MultiServerMCPClient", side_effect=client_side_effect),
-            patch("assistant.assistant_container.create_deep_agent") as mock_create_deep_agent,
-        ):
-            configure()
-            yield {
-                "working_tool": working_tool,
-                "post_answer_tool": post_answer_tool,
-                "create_deep_agent": mock_create_deep_agent,
-            }
-    finally:
-        os.environ.clear()
-        os.environ.update(old_env)
-        configure()
-
-
-def test_merged_agent_receives_the_tools_of_the_working_servers(stage_servers_config):
-    """Implements "the container binds the merged working agent"
+def test_working_node_receives_the_tools_of_the_working_servers(stage_servers_config):
+    """Implements "the container binds the working agent"
     (requirements/configuration.feature)
 
-    The merged agent is created with the tools of the servers assigned to
+    The working agent is created with the tools of the servers assigned to
     the working stage and the working system prompt as its system
     instructions."""
-    call = stage_servers_config["create_deep_agent"].call_args
-    assert call is not None
-    assert call.kwargs["tools"] == [stage_servers_config["working_tool"]]
-    assert call.kwargs["system_prompt"] == ENV["SETTINGS_PROMPTS_WORKING_SYSTEM_PROMPT"]
+    mcp_agent = inject.get_injector_or_die().get_instance("mcp_agent")
+    names = tool_names(mcp_agent._tools)
+    assert "tool-of-working-server" in names
+    assert mcp_agent._system_prompt == ENV["SETTINGS_PROMPTS_WORKING_SYSTEM_PROMPT"]
 
 
 def test_post_answer_stage_receives_the_tools_of_its_assigned_servers(stage_servers_config):
     """The post-answer stage carries the tools of the servers assigned to it."""
     post_answer = inject.get_injector_or_die().get_instance("post_answer")
 
-    assert post_answer._mcp_servers == {"post-answer-server": [stage_servers_config["post_answer_tool"]]}
-    assert post_answer._tools == [stage_servers_config["post_answer_tool"]]
+    assert post_answer._mcp_servers == {"post-answer-server": [post_answer._tools[0]]}
+    assert tool_names(post_answer._tools) == ["tool-of-post-answer-server"]
 
 
 def test_answer_stage_carries_no_tools_even_with_assigned_servers(stage_servers_config):
@@ -471,3 +442,82 @@ def test_answer_stage_carries_no_tools_even_with_assigned_servers(stage_servers_
 
     assert answer._tools == []
     assert answer._mcp_servers == {}
+
+
+def test_different_llm_configured_for_working_node(tmp_path):
+    """Implements "a different llm can be configured for the working node"
+    (requirements/configuration.feature)
+
+    Given the SETTINGS_WORKING environment variables, configuring the
+    dependency container creates the working node and the post-answer stage
+    on their own llm, while the answer stage keeps the main llm.
+    Implements "the answer stage keeps the main llm when a working llm is configured"
+    (requirements/configuration.feature)"""
+
+    def client_side_effect(server_dict):
+        client = MagicMock()
+        client.get_tools = AsyncMock(return_value=[])
+        return client
+
+    old_env = os.environ.copy()
+    env = dict(ENV)
+    env.update(
+        {
+            "SETTINGS_WORKING_MODEL": "working-model",
+            "SETTINGS_WORKING_BASE_URL": "http://working-url",
+            "SETTINGS_WORKING_API_KEY": "working-key",
+            "MCP_SETTINGS_PATH": "/tmp/non_existent_mcp_config.json",  # noqa: S108
+            "SUBAGENT_SETTINGS_PATH": "/tmp/non_existent_subagent_config.json",  # noqa: S108
+        }
+    )
+    os.environ.clear()
+    os.environ.update(env)
+
+    from assistant.assistant_container import configure
+
+    try:
+        with patch("assistant.assistant_container.MultiServerMCPClient", side_effect=client_side_effect):
+            configure()
+            injector = inject.get_injector_or_die()
+
+        # The answer stage keeps the main llm when a working llm is configured.
+        assert injector.get_instance("answer")._llm.model == ENV["SETTINGS_OPENAI_MODEL"]
+
+        # The working node and the post-answer stage run on their own llm.
+        working_llm = injector.get_instance("mcp_agent")._llm
+        assert working_llm.model == "working-model"
+
+        post_answer_llm = injector.get_instance("post_answer")._llm
+        assert post_answer_llm.model == "working-model"
+
+        # The answer stage keeps the main llm.
+        assert injector.get_instance("answer")._llm.model == ENV["SETTINGS_OPENAI_MODEL"]
+        # The main BaseChatModel binding keeps the main llm, too.
+        assert injector.get_instance(BaseChatModel).model == ENV["SETTINGS_OPENAI_MODEL"]
+    finally:
+        os.environ.clear()
+        os.environ.update(old_env)
+        configure()
+
+
+def test_working_node_falls_back_to_the_answer_llm_when_not_configured(configured_container):
+    """Implements "the working llm falls back to the answer llm when not configured"
+    (requirements/configuration.feature)
+
+    Given no SETTINGS_WORKING environment variables, the working node and
+    the post-answer stage run on the main llm."""
+    injector = inject.get_injector_or_die()
+    main_llm = injector.get_instance(BaseChatModel)
+
+    assert injector.get_instance("mcp_agent")._llm is main_llm
+    assert injector.get_instance("post_answer")._llm is main_llm
+
+
+def test_working_node_system_prompt_fallback_prompts():
+    """The working node system prompt guides the terminal tools of the
+    working node."""
+    from assistant.impl.settings.prompt_settings import PromptSettings
+
+    prompt = PromptSettings().working_system_prompt
+    assert "ask_user" in prompt
+    assert "formulate_answer" in prompt

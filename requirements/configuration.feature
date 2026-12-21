@@ -51,11 +51,27 @@ Feature: Application settings
     And the answer stage is bound with the answer system prompt and no tools
     And the post-answer stage is bound with the post-answer system prompt and its system one settings
 
-  Scenario: the container binds the merged working agent
+  Scenario: the container binds the working agent
     Given configured LLM, tools, subagents, prompts and information settings
     When the dependency container is configured
-    Then the mcp agent is created with the tools of the main agent and the working stage servers
+    Then the mcp agent is created with the tools of the main agent, the subagent tools and the working stage servers
     And the mcp agent is created with the working system prompt as its system instructions
+
+  Scenario: a different llm can be configured for the working node
+    Given the SETTINGS_WORKING_MODEL, SETTINGS_WORKING_BASE_URL and SETTINGS_WORKING_API_KEY environment variables
+    When the dependency container is configured
+    Then the working node and the post-answer stage run on their own llm
+    And the answer node keeps the main llm
+
+  Scenario: the working llm falls back to the answer llm when not configured
+    Given no SETTINGS_WORKING environment variables
+    When the dependency container is configured
+    Then the working node and the post-answer stage run on the main llm
+
+  Scenario: the answer stage keeps the main llm when a working llm is configured
+    Given a configured working llm
+    When the dependency container is configured
+    Then the answer stage runs on the main llm
 
   Scenario: nested event loops are allowed for MCP tool loading
     When the assistant container module is imported

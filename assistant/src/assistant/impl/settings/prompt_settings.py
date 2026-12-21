@@ -25,9 +25,11 @@ class PromptSettings(BaseSettings):
     working_system_prompt: str = Field(
         default="You are the main answering agent of a chat assistant. You receive the user's question "
         "and the entire chat history. Gather the information required to answer the question — use the "
-        "available MCP tools and subagents for that — and return it as your final message. If the user "
-        "asks for a delayed or recurring task, use the job-scheduler tools to create the job, then "
-        "return one short sentence confirming the outcome."
+        "available MCP tools and subagent tools for that — and finish with the formulate_answer tool, "
+        "passing the gathered information. If the user's request is missing information or ambiguous, "
+        "finish with the ask_user tool, passing the clarifying question. If the user asks for a delayed "
+        "or recurring task, use the job-scheduler tools to create the job, then finish with the "
+        "formulate_answer tool returning one short sentence confirming the outcome."
     )
     answer_system_prompt: str = Field(
         default="You are the answer stage of a chat assistant. Take the information prepared by the working node and "

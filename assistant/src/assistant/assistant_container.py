@@ -5,13 +5,18 @@ from typing import Optional
 
 import inject
 import nest_asyncio
-from deepagents import create_deep_agent
 from inject import Binder
 from langchain_core.language_models.chat_models import BaseChatModel
 from langchain_core.tools import BaseTool
 from langchain_mcp_adapters.client import MultiServerMCPClient
 from langchain_openai import ChatOpenAI
 
+from assistant.impl.agents.working_agent import (
+    AskUserTool,
+    FormulateAnswerTool,
+    SubagentTool,
+    WorkingAgent,
+)
 from assistant.impl.graph.chat_graph import ChatGraph
 from assistant.impl.mcp_sampling import create_sampling_callback
 from assistant.impl.rephraser.rephraser import Rephraser
@@ -26,6 +31,7 @@ from assistant.impl.settings.subagent_settings import (
     load_subagent_settings_from_json,
 )
 from assistant.impl.settings.system_one_settings import SystemOneSettings
+from assistant.impl.settings.working_settings import WorkingSettings
 from assistant.impl.stages.stage import Stage
 
 # Apply the patch to allow nested event loops
@@ -38,16 +44,15 @@ def _get_mcp_tools(
     settings_mcp: MCPSettings,
     llm: BaseChatModel,
     server_tools: Optional[dict[str, list[BaseTool]]] = None,
-) -> dict[str | None, BaseTool]:
+) -> dict[str | None, list[BaseTool]]:
     """Load the tools of every configured MCP server.
 
     Returns the tools grouped under each server's ``agent`` key — ``None`` the
-    main agent (the merged working/decide agent), a subagent name that
-    subagent, ``preprocessing``/``postprocessing`` the legacy stages,
-    ``working`` the working stage folded into the main agent, ``post_answer``
-    the post-answer stage. When ``server_tools`` is given, the loaded tools
-    of every server that loaded successfully are additionally recorded in it,
-    keyed by the server name.
+    main agent (the working agent), a subagent name that subagent,
+    ``preprocessing``/``postprocessing`` the legacy stages, ``working`` the
+    working stage and ``post_answer`` the post-answer stage. When
+    ``server_tools`` is given, the loaded tools of every server that loaded
+    successfully are additionally recorded in it, keyed by the server name.
     """
     tools: dict[str | None, list[BaseTool]] = {}
     sampling_callback = create_sampling_callback(llm)
@@ -92,6 +97,7 @@ def _di_config(binder: Binder) -> None:
     settings_mcp = load_mcp_settings_from_json()
     settings_subagents = load_subagent_settings_from_json()
     settings_system_one = SystemOneSettings()
+    settings_working = WorkingSettings()
 
     llm = ChatOpenAI(
         model=settings_openai.model,
@@ -99,6 +105,18 @@ def _di_config(binder: Binder) -> None:
         api_key=settings_openai.api_key,
         reasoning_effort=settings_openai.reasoning_effort or None,
     )
+
+    # The working node and the post-answer stage run on their own LLM when one
+    # is configured — the fast tool-calling model; otherwise they run on the
+    # main LLM like every other stage.
+    if settings_working.model:
+        working_llm = ChatOpenAI(
+            model=settings_working.model,
+            base_url=settings_working.base_url,
+            api_key=settings_working.api_key,
+        )
+    else:
+        working_llm = llm
 
     server_tools: dict[str, list[BaseTool]] = {}
     tools = _get_mcp_tools(settings_mcp, llm, server_tools)
@@ -115,21 +133,30 @@ def _di_config(binder: Binder) -> None:
             if server.agent == stage and server.name in server_tools
         }
 
-    subagents = [
-        {
-            "name": subagent.name,
-            "description": subagent.description,
-            "system_prompt": subagent.system_prompt,
-            "tools": tools.get(subagent.name, []),
-        }
+    # Every configured subagent is a tool of the working agent: it runs its
+    # own tool-call loop with the subagent's system prompt and the tools of
+    # the MCP servers assigned to it.
+    subagent_tools = [
+        SubagentTool(
+            name=subagent.name,
+            description=subagent.description,
+            system_prompt=subagent.system_prompt,
+            llm=working_llm,
+            subagent_tools=tools.get(subagent.name, []),
+        )
         for subagent in settings_subagents.subagents
     ]
 
-    mcp_agent = create_deep_agent(
-        model=llm,
-        tools=[*tools.get(None, []), *tools.get("working", [])],
-        subagents=subagents,
-        system_prompt=settings_prompt.working_system_prompt or None,
+    mcp_agent = WorkingAgent(
+        llm=working_llm,
+        system_prompt=settings_prompt.working_system_prompt,
+        tools=[
+            *tools.get(None, []),
+            *tools.get("working", []),
+            *subagent_tools,
+            AskUserTool(),
+            FormulateAnswerTool(),
+        ],
     )
 
     binder.bind(
@@ -175,7 +202,7 @@ def _di_config(binder: Binder) -> None:
     binder.bind(
         "post_answer",
         Stage(
-            llm=llm,
+            llm=working_llm,
             system_prompt=settings_prompt.post_answer_system_prompt,
             user_prompt=(
                 "The question is: {question}\n"
