@@ -67,7 +67,6 @@ dependencies = [
     "langchain-mcp-adapters>=0.1.1",
     "langgraph>=1.0.10",
     "nest-asyncio>=1.6.0",
-    "deepagents>=0.4.12",
 ]
 
 [project.optional-dependencies]
