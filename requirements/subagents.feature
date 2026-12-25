@@ -28,19 +28,19 @@ Feature: Subagents
     When the subagent settings are loaded
     Then a value error is raised
 
-  Scenario: the deep agent is created with the main agent tools and the subagents
+  Scenario: the working agent is created with the main agent tools and the subagent tools
     Given an LLM, main agent tools and configured subagents
     When the dependency container is configured
-    Then a deep agent is created with the LLM
-    And the main agent receives the tools without an agent assignment
-    And each configured subagent is passed to the deep agent
+    Then a working agent is created with the LLM
+    And the working agent receives the tools without an agent assignment
+    And each configured subagent becomes a tool of the working agent
 
-  Scenario: a subagent receives the tools of its assigned servers
+  Scenario: a subagent tool receives the tools of its assigned servers
     Given a subagent named weather and an mcp server with the agent weather
     When the tools of the servers are loaded
-    Then the subagent weather receives the tools of the server
+    Then the subagent tool weather receives the tools of the server
 
   Scenario: a subagent without assigned servers receives no tools
     Given a subagent whose name matches no mcp server agent
     When the tools of the servers are loaded
-    Then the subagent receives an empty tool list
+    Then the subagent tool receives an empty tool list

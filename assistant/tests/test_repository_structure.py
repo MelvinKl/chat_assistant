@@ -22,6 +22,7 @@ from assistant.impl.settings.openai_settings import OpenAISetttings
 from assistant.impl.settings.prompt_settings import PromptSettings
 from assistant.impl.settings.subagent_settings import SubagentSettings
 from assistant.impl.settings.system_one_settings import SystemOneSettings
+from assistant.impl.settings.working_settings import WorkingSettings
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 README = REPO_ROOT / "README.md"
@@ -200,6 +201,7 @@ def application_environment_variables() -> set[str]:
         PromptSettings,
         SubagentSettings,
         SystemOneSettings,
+        WorkingSettings,
     )
     return {
         model.model_config.get("env_prefix", "") + field.upper() for model in models for field in model.model_fields

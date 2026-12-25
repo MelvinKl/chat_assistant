@@ -14,6 +14,7 @@ from langchain_openai import ChatOpenAI
 from langdetect import detect
 from langgraph.graph import END, START, StateGraph
 
+from assistant.impl.agents.working_agent import AgentResult
 from assistant.impl.graph.graph_state import GraphState
 from assistant.impl.settings.information_settings import InformationSettings
 from assistant.impl.settings.mcp_server_settings import MCPSettings
@@ -197,21 +198,34 @@ class ChatGraph:
     # nodes #
     #########
     async def _working_node(self, state: dict, config: Optional[RunnableConfig] = None) -> dict:
-        """The merged Working node: gather the information required for an answer.
+        """The Working node: gather the information required for an answer.
 
-        The deep agent is asked the user's question plus the entire chat
+        The working agent is asked the user's question plus the entire chat
         history — the node prepares the information and does the work (e.g.
-        scheduling a job, querying tools) in a single call. Its final message
-        becomes the prepared information handed to the Answer stage.
+        scheduling a job, calling the tools of the MCP servers and the
+        subagent tools) in a single call. Agents no longer use subagents of
+        the deep-agent framework: every configured subagent is a tool of the
+        working agent. When the working agent calls one of the two terminal
+        tools — ``ask_user``, which ends the working node with a clarifying
+        question for the user, or ``formulate_answer``, which ends it with
+        the gathered information — the run goes straight on to the answer
+        node, which formulates the payload for the user.
         """
         messages = [
             *state["history"],
             {"role": "user", "content": state["question"]},
         ]
-        answer = await self._mcp_agent.ainvoke({"messages": messages}, config)
-        answer = answer["messages"][-1].content
+        result = await self._mcp_agent.ainvoke({"messages": messages}, config)
+        if isinstance(result, AgentResult):
+            answer = result.payload or result.content
+            update = {"raw_answer": answer, "prepared_information": answer}
+            if result.terminal_tool:
+                update["terminal_tool"] = result.terminal_tool
+        else:
+            answer = result["messages"][-1].content
+            update = {"raw_answer": answer, "prepared_information": answer}
         logger.info('Working node gathered information "%s"', answer)
-        return {"raw_answer": answer, "prepared_information": answer}
+        return update
 
     async def _determine_language_node(self, state: dict, config: Optional[RunnableConfig] = None) -> dict:
         question = state.get("question") or ""

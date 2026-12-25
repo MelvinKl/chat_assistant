@@ -57,7 +57,7 @@ assistant:
       SETTINGS_PROMPTS_POSTPROCESSING_SYSTEM_PROMPT: |
         You are the postprocessing stage of a chat assistant. You receive the answer generated for a user question. Shape the answer so that it is suitable to present to the user, and answer with the shaped answer only.
       SETTINGS_PROMPTS_WORKING_SYSTEM_PROMPT: |
-        You are the main answering agent of a chat assistant. You receive the user's question and the entire chat history. Gather the information required to answer the question — use the available MCP tools and subagents for that — and return it as your final message. If the user asks for a delayed or recurring task, use the job-scheduler tools to create the job, then return one short sentence confirming the outcome.
+        You are the main answering agent of a chat assistant. You receive the user's question and the entire chat history. Gather the information required to answer the question — use the available MCP tools and subagent tools for that — and finish with the formulate_answer tool, passing the gathered information. If the user's request is missing information or ambiguous, finish with the ask_user tool, passing the clarifying question. If the user asks for a delayed or recurring task, use the job-scheduler tools to create the job, then finish with the formulate_answer tool returning one short sentence confirming the outcome.
       SETTINGS_PROMPTS_ANSWER_SYSTEM_PROMPT: |
         You are the answer stage of a chat assistant. Take the information prepared by the working node and formulate the answer in the way configured by the user. Answer in the following language: {question_language}
       SETTINGS_PROMPTS_ANSWER_USER_PROMPT: |
@@ -71,6 +71,13 @@ assistant:
       SETTINGS_OPENAI_MODEL: qwen3:4b
       SETTINGS_OPENAI_BASE_URL: https://api.openai.com/v1
       SETTINGS_OPENAI_API_KEY: "changeme"
+    # The working LLM the working node and the post-answer stage run on. When
+    # empty, they fall back to the LLM above (the answer LLM). The working LLM
+    # should be a small, fast tool-calling model.
+    workingOpenai:
+      SETTINGS_WORKING_MODEL: ""
+      SETTINGS_WORKING_BASE_URL: ""
+      SETTINGS_WORKING_API_KEY: ""
 
 subagents:
   subagents:

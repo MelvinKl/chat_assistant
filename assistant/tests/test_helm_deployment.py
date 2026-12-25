@@ -23,6 +23,7 @@ from assistant.impl.settings.mcp_server_settings import MCPSettings
 from assistant.impl.settings.openai_settings import OpenAISetttings
 from assistant.impl.settings.prompt_settings import PromptSettings
 from assistant.impl.settings.subagent_settings import SubagentSettings
+from assistant.impl.settings.working_settings import WorkingSettings
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 CHART_DIR = REPO_ROOT / "infrastructure" / "helm"
@@ -447,6 +448,7 @@ def settings_environment_variables() -> set[str]:
         OpenAISetttings,
         PromptSettings,
         SubagentSettings,
+        WorkingSettings,
     )
     variables = set()
     for model in models:
@@ -575,14 +577,27 @@ def test_openai_settings_rendered_as_secret():
     """Implements "the openai settings are rendered as a secret"
     (requirements/helm-deployment.feature)
 
-    Given the assistant.settings.openai values, rendering the chart base64
-    encodes every value into the ``assistant-secret`` under its key, and the
-    assistant deployment injects that secret as environment variables.
+    Given the assistant.settings.openai and assistant.settings.workingOpenai
+    values, rendering the chart base64 encodes every value into the
+    ``assistant-secret`` under its key, and the assistant deployment injects
+    that secret as environment variables.
     """
     documents = render_chart()
     (secret,) = documents_of_kind(documents, "Secret", "assistant-secret")
     openai_settings = DEFAULT_VALUES["assistant"]["settings"]["openai"]
-    expected = {key: base64.b64encode(value.encode("utf-8")).decode("ascii") for key, value in openai_settings.items()}
+    working_settings = DEFAULT_VALUES["assistant"]["settings"]["workingOpenai"]
+
+    def encoded(value):
+        """The rendered value of one settings entry: real helm renders empty
+        values as empty yaml values, which read back as None."""
+        if value == "":
+            return None
+        return base64.b64encode(value.encode("utf-8")).decode("ascii")
+
+    expected = {
+        **{key: encoded(value) for key, value in openai_settings.items()},
+        **{key: encoded(value) for key, value in working_settings.items()},
+    }
     assert secret["data"] == expected
     (deployment,) = documents_of_kind(documents, "Deployment", "assistant")
     env_from = deployment["spec"]["template"]["spec"]["containers"][0]["envFrom"]
