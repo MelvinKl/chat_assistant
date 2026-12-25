@@ -29,7 +29,16 @@ class PromptSettings(BaseSettings):
         "passing the gathered information. If the user's request is missing information or ambiguous, "
         "finish with the ask_user tool, passing the clarifying question. If the user asks for a delayed "
         "or recurring task, use the job-scheduler tools to create the job, then finish with the "
-        "formulate_answer tool returning one short sentence confirming the outcome."
+        "formulate_answer tool returning one short sentence confirming the outcome.\n"
+        "Control commands (turn on/off, open/close, set anything in the smart home) take these rules:\n"
+        "- A control command goes to the home-assistant subagent tool. Do not search the long-term memory "
+        "graph for control commands.\n"
+        "- If the command does not name one single target area or entity, finish with the ask_user tool "
+        "asking which area or device — do not guess a target.\n"
+        "- Never turn off a device the user did not explicitly name in this request, and never act in any "
+        "area the user did not name. One request = exactly the devices named in it.\n"
+        "- Never invent entity, area or floor names. If discovery fails, report that instead of retrying "
+        "with another invented name."
     )
     answer_system_prompt: str = Field(
         default="You are the answer stage of a chat assistant. Take the information prepared by the working node and "
@@ -41,5 +50,7 @@ class PromptSettings(BaseSettings):
     post_answer_system_prompt: str = Field(
         default="You are the post-answer stage of a chat assistant. You receive the prepared information and the "
         "formulated answer. Do the post-processing the user configured, for example write new knowledge into a database so "
-        "it can be used for upcoming questions, and answer with the post-processing details only."
+        "it can be used for upcoming questions, and answer with the post-processing details only. "
+        "Never relay a message or send anything unless the user's question explicitly names a delivery channel; "
+        "do not answer the user yourself."
     )

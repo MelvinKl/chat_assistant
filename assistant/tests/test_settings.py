@@ -197,6 +197,27 @@ def test_reasoning_effort_read_from_environment():
     assert settings_unset.reasoning_effort == ""
 
 
+def test_working_prompt_control_command_rules():
+    """The working system prompt carries the smart-home control-command
+    rules: control commands go to the home-assistant subagent, an unnamed
+    target is clarified instead of guessed, no device or area outside the
+    request is ever touched, and no entity names are invented."""
+    prompt = PromptSettings().working_system_prompt
+    assert "home-assistant" in prompt
+    assert "ask_user" in prompt.lower()
+    assert "never turn off" in prompt.lower()
+    assert "did not name" in prompt.lower()
+    assert "invent" in prompt.lower()
+
+
+def test_post_answer_prompt_channel_discipline():
+    """The post-answer prompt forbids relaying messages without an explicit
+    channel in the user's question."""
+    prompt = PromptSettings().post_answer_system_prompt
+    assert "never relay" in prompt.lower()
+    assert "explicitly name" in prompt.lower()
+
+
 def test_prompt_settings_read_from_environment():
     """Implements "the prompt settings are read from the environment"
     (requirements/configuration.feature)
